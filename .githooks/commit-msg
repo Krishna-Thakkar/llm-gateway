@@ -1,0 +1,17 @@
+#!/bin/sh
+# Rejects commit messages that are not a single plain line.
+# Enable the hooks in a new clone with: git config core.hooksPath .githooks
+
+# Editor commits include comments, and a diff below the scissors line with --verbose.
+message=$(sed '/^# -* >8 -*$/,$d' "$1" | git stripspace --strip-comments)
+
+if [ "$(printf '%s\n' "$message" | wc -l)" -ne 1 ]; then
+    echo "commit-msg: use one line, with no body or trailers" >&2
+    exit 1
+fi
+
+# A single line can still be a trailer, such as "Signed-off-by: name".
+if printf '%s\n' "$message" | grep -Eq '^[A-Za-z0-9-]+:[[:space:]]'; then
+    echo "commit-msg: remove the trailer or prefix before the colon" >&2
+    exit 1
+fi

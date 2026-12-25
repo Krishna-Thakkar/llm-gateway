@@ -1,0 +1,17 @@
+[project]
+name = "tomato"
+version = "0.1.0"
+description = "An OpenAI-compatible LLM gateway with routing, budgets, caching, guardrails, evals and tracing"
+requires-python = "==3.13.*"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# ANN and D1 enforce the type hint and docstring rules, ASYNC catches blocking calls.
+select = ["E", "F", "I", "UP", "B", "ASYNC", "ANN", "D1"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]

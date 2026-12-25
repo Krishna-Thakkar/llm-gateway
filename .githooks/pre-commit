@@ -1,0 +1,13 @@
+#!/bin/sh
+# Blocks a commit that contains a secret or fails the Python checks.
+# Enable the hooks in a new clone with: git config core.hooksPath .githooks
+set -e
+
+if ! command -v gitleaks >/dev/null; then
+    echo "pre-commit: gitleaks is not installed, see https://github.com/gitleaks/gitleaks" >&2
+    exit 1
+fi
+
+gitleaks git --staged --redact --no-banner --log-level warn
+uv run --quiet --locked ruff check --quiet
+uv run --quiet --locked ruff format --check --quiet
