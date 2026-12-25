@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 import aiohttp
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
 from tomato.gateway.background import Background
 from tomato.gateway.config_store import ConfigStore
-from tomato.gateway.errors import ApiError, on_api_error
+from tomato.gateway.errors import RETRY_SOON, ApiError, on_api_error
+from tomato.gateway.limits.limits import Limits
 from tomato.gateway.pipeline import ChatCompletions, authenticate
 from tomato.gateway.providers.registry import create_adapters
 from tomato.gateway.routing.breaker import Breakers
@@ -34,10 +36,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         background = Background()
         app.state.config = ConfigStore(redis, settings.config_refresh_seconds)
         app.state.latencies = latencies
+        app.state.limits = Limits(redis, settings)
+        app.state.background = background
         app.state.executor = Executor(adapters, breakers, latencies, background, settings)
         refreshing = [
             asyncio.create_task(app.state.config.run()),
             asyncio.create_task(breakers.run()),
+            asyncio.create_task(app.state.limits.run()),
         ]
         yield
         for task in refreshing:
@@ -62,6 +67,17 @@ async def list_models(request: Request) -> dict[str, object]:
         for name, owner in owners.items()
     ]
     return {"object": "list", "data": data}
+
+
+@app.get("/v1/usage")
+async def show_usage(request: Request) -> dict[str, object]:
+    """What the caller's team has used this month, and what is left of its budgets."""
+    key = await authenticate(request)
+    try:
+        return await request.app.state.limits.usage(key.team)
+    except RedisError as error:
+        message = "The usage cannot be read right now"
+        raise ApiError(503, message, "usage_unavailable", None, RETRY_SOON) from error
 
 
 @app.get("/healthz")

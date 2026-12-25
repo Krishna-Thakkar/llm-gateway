@@ -12,6 +12,7 @@ from tomato.gateway.providers.base import Adapter, FailureKind, ProviderError
 from tomato.gateway.routing.breaker import Breakers, Result
 from tomato.gateway.routing.latency import Latencies
 from tomato.gateway.stream import ProviderStream, wait_for_first_token
+from tomato.gateway.usage import Usage, completion_usage
 from tomato.shared.config import Model
 from tomato.shared.settings import Settings
 
@@ -26,6 +27,7 @@ class Attempt:
     seconds: float = 0
     failure: FailureKind | None = None
     status: int | None = None
+    usage: Usage | None = None
 
 
 @dataclass(slots=True)
@@ -35,6 +37,8 @@ class Call:
     request: dict[str, Any]
     models: list[Model]
     team_id: str
+    # The estimated size of the prompt, for answers without usage.
+    input_tokens: int
     # Treat this provider as failing. Set by the failure injection header.
     failing_provider: str | None = None
     attempts: list[Attempt] = field(default_factory=list)
@@ -106,11 +110,18 @@ class Executor:
                     remaining.sort(key=lambda m: m.provider in failed)
         except TimeoutError:
             log.error("No answer within the time for all attempts")
+            last = call.attempts[-1] if call.attempts else None
+            if last and last.failure is None:
+                last.failure = "timeout"
         raise rejection or last_error
 
-    def record_stream(self, call: Call, model: Model, complete: bool) -> None:
-        """Tell the breaker how a stream ended, which is only known after the last chunk."""
-        self._record(call, model, "ok" if complete else "failed")
+    def finish_stream(self, call: Call, stream: ProviderStream, complete: bool) -> None:
+        """Note how a stream ended, which is only known after the last chunk."""
+        attempt = call.attempts[-1]
+        attempt.usage = stream.usage
+        if not complete:
+            attempt.failure = "server"
+        self._record(call, attempt.model, "ok" if complete else "failed")
 
     async def _first_admitted(self, call: Call, models: list[Model]) -> Model | None:
         """The first model whose breaker lets a call through."""
@@ -158,14 +169,16 @@ class Executor:
         except ProviderError as error:
             attempt.failure, attempt.status = error.kind, error.status
             self._record(call, model, breaker_result(error))
-            if error.kind == "misconfigured":
-                log.error("%s refused us with status %s", model.provider, error.status)
+            # Without the provider's message, because it can repeat parts of the prompt.
+            level = logging.ERROR if error.kind == "misconfigured" else logging.WARNING
+            log.log(level, "%s failed: %s, status %s", model.name, error.kind, error.status)
             raise
         finally:
             attempt.seconds = time.perf_counter() - started
         if isinstance(content, ProviderStream):
             self._latencies.add(model.name, attempt.seconds)
         else:
+            attempt.usage = completion_usage(content, call.input_tokens)
             self._record(call, model, "ok")
         return content
 
@@ -176,7 +189,8 @@ class Executor:
         adapter = self._adapters[model.provider]
         if call.request.get("stream"):
             chunks = adapter.stream(call.request, model)
-            return await wait_for_first_token(chunks, self._settings.first_token_timeout_seconds)
+            limit = self._settings.first_token_timeout_seconds
+            return await wait_for_first_token(chunks, limit, call.input_tokens)
         return await adapter.complete(call.request, model)
 
     def _record(self, call: Call, model: Model, result: Result) -> None:

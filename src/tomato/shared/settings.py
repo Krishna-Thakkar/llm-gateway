@@ -1,5 +1,6 @@
 """Settings for every service, read from environment variables."""
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -55,6 +56,15 @@ class Settings(BaseSettings):
     latency_weight: float = 0.2
     latency_idle_seconds: float = 300
 
+    rate_limit_window_seconds: float = 60
+    # When the budget of a request that was never settled is free again. No request lasts this long.
+    reservation_seconds: float = 300
+    # The market rate on 25 December 2026 was 92.87.
+    inr_per_usd: Decimal = Decimal(93)
+    # Protects the provider accounts, whatever the teams are allowed to spend.
+    platform_daily_budget_inr: int = 200
+    platform_refresh_seconds: float = 1
+
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000
     default_max_output_tokens: int = 4096
@@ -64,6 +74,7 @@ class Settings(BaseSettings):
     enable_test_hooks: bool = False
     test_team_rpm: int = 600
     test_team_budget_inr: int = 50
+    test_teams_per_ip_per_hour: int = 200
 
     @property
     def provider_names(self) -> list[str]:

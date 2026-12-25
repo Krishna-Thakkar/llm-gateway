@@ -30,12 +30,12 @@ class ApiError(Exception):
     def body(self) -> dict[str, object]:
         """The JSON body in the OpenAI shape."""
         kind = "invalid_request_error" if self.status < 500 else "server_error"
+        if self.status == 429:
+            kind = "rate_limit_error"
         return error_body(str(self), kind, self.code, self.param)
 
 
 async def on_api_error(request: Request, error: ApiError) -> JSONResponse:
-    """Send the error, with the trace ID if the request got that far."""
-    headers = dict(error.headers)
-    if trace_id := getattr(request.state, "trace_id", None):
-        headers["x-tomato-trace-id"] = trace_id
+    """Send the error, with the headers that were already decided for this request."""
+    headers = getattr(request.state, "headers", {}) | error.headers
     return JSONResponse(error.body, status_code=error.status, headers=headers)

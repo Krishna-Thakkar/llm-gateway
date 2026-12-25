@@ -8,15 +8,20 @@ import orjson
 
 from tomato.gateway.providers.base import output_limit
 from tomato.gateway.routing.latency import Latencies
+from tomato.gateway.usage import Usage, cost_micro_usd, estimate_tokens
 from tomato.shared.config import Catalog, Model, TeamConfig
 
-BYTES_PER_TOKEN = 4
 # Used when the caller sets no output limit.
 TYPICAL_OUTPUT_TOKENS = 256
 
 
 def candidates(
-    request: dict[str, Any], team: TeamConfig, catalog: Catalog, latencies: Latencies, today: date
+    request: dict[str, Any],
+    expected: Usage,
+    team: TeamConfig,
+    catalog: Catalog,
+    latencies: Latencies,
+    today: date,
 ) -> list[Model]:
     """Models that can serve the request, best first.
 
@@ -26,12 +31,11 @@ def candidates(
     name = request["model"]
     route = team.routes.get(name) or team.routes[team.default_route]
     names = dict.fromkeys([name, *(route.candidates or catalog.models)])
-    input_tokens = estimate_input_tokens(request)
     limit = output_limit(request)
     models = [
         model
         for model in map(catalog.models.get, names)
-        if model and can_serve(model, request) and input_tokens <= model.max_input_tokens
+        if model and can_serve(model, request) and expected.prompt_tokens <= model.max_input_tokens
     ]
 
     def rank(model: Model) -> tuple[Any, ...]:
@@ -39,7 +43,7 @@ def candidates(
         too_little_output = limit is not None and limit < model.min_output_tokens
         value: Decimal | float = 0
         if route.policy == "cheapest":
-            value = expected_cost(model, input_tokens, limit or TYPICAL_OUTPUT_TOKENS, today)
+            value = cost_micro_usd(expected, model.price_on(today))
         elif route.policy == "fastest":
             value = latencies.expected_ms(model)
         return (model.name != name, too_little_output, value, -model.quality_score)
@@ -47,16 +51,14 @@ def candidates(
     return sorted(models, key=rank)
 
 
-def estimate_input_tokens(request: dict[str, Any]) -> int:
-    """A quick guess from the size in bytes, good enough to compare models."""
+def expected_usage(request: dict[str, Any]) -> Usage:
+    """The likely size of a request. A caller who sets an output limit is assumed to need it."""
     size = len(orjson.dumps(request["messages"])) + len(orjson.dumps(request.get("tools") or []))
-    return size // BYTES_PER_TOKEN
-
-
-def expected_cost(model: Model, input_tokens: int, output_tokens: int, today: date) -> Decimal:
-    """The likely cost in millionths of a dollar."""
-    price = model.price_on(today)
-    return price.input * input_tokens + price.output * output_tokens
+    return Usage(
+        prompt_tokens=estimate_tokens(size),
+        completion_tokens=output_limit(request) or TYPICAL_OUTPUT_TOKENS,
+        estimated=True,
+    )
 
 
 def can_serve(model: Model, request: dict[str, Any]) -> bool:

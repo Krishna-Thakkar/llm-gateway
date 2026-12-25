@@ -2,28 +2,68 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
+from dataclasses import replace
 from typing import Any
 
 import orjson
 from starlette.types import Send
 
 from tomato.gateway.providers.base import ProviderError
+from tomato.gateway.usage import Usage, estimate_tokens
 
 
 class ProviderStream:
     """A provider's answer whose first token has arrived. It must be closed after use."""
 
-    def __init__(self, early: list[dict[str, Any]], rest: AsyncGenerator[dict[str, Any]]) -> None:
-        """Take over a stream, together with the chunks already read from it."""
+    def __init__(
+        self,
+        early: list[dict[str, Any]],
+        rest: AsyncGenerator[dict[str, Any]],
+        input_tokens: int,
+    ) -> None:
+        """Take over a stream with the chunks already read, and the estimated size of the prompt."""
         self._early = early
         self._rest = rest
+        self._input_tokens = input_tokens
+        self._reported: dict[str, Any] = {}
+        self._output_bytes = 0
+        self._finished = False
 
     async def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
-        """Yield every chunk from the beginning."""
+        """Yield every chunk from the beginning, and keep count."""
         for chunk in self._early:
+            self._count(chunk)
             yield chunk
         async for chunk in self._rest:
+            self._count(chunk)
             yield chunk
+        self._finished = True
+
+    def _count(self, chunk: dict[str, Any]) -> None:
+        """Note the usage and the size of the output."""
+        # Some providers repeat the usage so far. The last value is the right one.
+        self._reported = chunk.get("usage") or self._reported
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            self._output_bytes += len((delta.get("content") or "").encode())
+            for call in delta.get("tool_calls") or []:
+                function = call.get("function") or {}
+                text = (function.get("name") or "") + (function.get("arguments") or "")
+                self._output_bytes += len(text.encode())
+
+    @property
+    def usage(self) -> Usage:
+        """The tokens so far. For a stream that was cut they are estimated from what arrived."""
+        reported = Usage.from_openai(self._reported)
+        if self._finished and self._reported:
+            return reported
+        written = estimate_tokens(self._output_bytes)
+        return replace(
+            reported,
+            prompt_tokens=reported.prompt_tokens or self._input_tokens,
+            completion_tokens=max(reported.completion_tokens, written),
+            estimated=True,
+        )
 
     async def aclose(self) -> None:
         """Cancel the provider call if it is still running."""
@@ -31,7 +71,7 @@ class ProviderStream:
 
 
 async def wait_for_first_token(
-    chunks: AsyncGenerator[dict[str, Any]], limit_seconds: float
+    chunks: AsyncGenerator[dict[str, Any]], limit_seconds: float, input_tokens: int
 ) -> ProviderStream:
     """Read until the provider says something. Until then the caller can be sent elsewhere."""
     early: list[dict[str, Any]] = []
@@ -40,7 +80,7 @@ async def wait_for_first_token(
             async for chunk in chunks:
                 early.append(chunk)
                 if has_output(chunk):
-                    return ProviderStream(early, chunks)
+                    return ProviderStream(early, chunks, input_tokens)
     except TimeoutError as error:
         raise ProviderError("timeout", "No first token in time") from error
     raise ProviderError("server", "The provider sent an empty stream")
@@ -71,11 +111,8 @@ async def send_stream(
     head = head | {"object": "chat.completion.chunk"}
     raw_headers = [(name.encode(), value.encode()) for name, value in headers.items()]
     await send({"type": "http.response.start", "status": 200, "headers": raw_headers})
-    usage = None
     try:
         async for chunk in stream:
-            # Some providers repeat the usage so far. The last value is the right one.
-            usage = chunk.get("usage") or usage
             if chunk.get("choices"):
                 await send_event(send, orjson.dumps(head | {"choices": chunk["choices"]}))
     except ProviderError:
@@ -83,7 +120,8 @@ async def send_stream(
         body["error"] |= {"code": "stream_interrupted", "param": None}
         await send_event(send, orjson.dumps(body), last=True)
         return False
-    if include_usage and usage:
+    if include_usage:
+        usage = stream.usage.to_openai()
         await send_event(send, orjson.dumps(head | {"choices": [], "usage": usage}))
     await send_event(send, b"[DONE]", last=True)
     return True

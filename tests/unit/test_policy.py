@@ -7,7 +7,7 @@ import pytest
 from helpers import MODELS, ORDER_TOOL, user
 
 from tomato.gateway.routing.latency import Latencies
-from tomato.gateway.routing.policy import candidates, estimate_input_tokens
+from tomato.gateway.routing.policy import candidates, expected_usage
 from tomato.shared.config import Catalog, Price, Route, TeamConfig
 
 CATALOG = Catalog(models=MODELS)
@@ -27,7 +27,8 @@ def order(
     team = TeamConfig(id="t", name="t", default_route="main", routes={"main": route})
     request = {"model": "auto", "messages": [user("hello")]} | request
     latencies = latencies or Latencies(weight=0.5, idle_seconds=300)
-    return [model.name for model in candidates(request, team, catalog, latencies, today)]
+    models = candidates(request, expected_usage(request), team, catalog, latencies, today)
+    return [model.name for model in models]
 
 
 def test_cheapest_depends_on_the_shape_of_the_request() -> None:
@@ -133,9 +134,14 @@ def test_models_without_a_needed_ability_are_left_out() -> None:
 
 def test_the_estimate_counts_tools_and_other_scripts() -> None:
     """Hindi needs more tokens per character than English."""
-    english = estimate_input_tokens({"messages": [user("a" * 400)]})
-    hindi = estimate_input_tokens({"messages": [user("न" * 400)]})
-    with_tools = estimate_input_tokens({"messages": [user("a" * 400)], "tools": [ORDER_TOOL]})
+
+    def size(**request: object) -> int:
+        """The expected prompt tokens."""
+        return expected_usage(request).prompt_tokens
+
+    english = size(messages=[user("a" * 400)])
+    hindi = size(messages=[user("न" * 400)])
+    with_tools = size(messages=[user("a" * 400)], tools=[ORDER_TOOL])
     assert 100 <= english <= 120
     assert hindi > 2 * english
     assert with_tools > english

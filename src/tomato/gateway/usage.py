@@ -1,7 +1,15 @@
-"""Token counts for one provider call."""
+"""Token counts for one provider call, and what they cost."""
 
+import math
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
+
+import orjson
+
+from tomato.shared.config import Price
+
+BYTES_PER_TOKEN = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +21,8 @@ class Usage:
     cached_tokens: int = 0
     cache_write_tokens: int = 0
     reasoning_tokens: int = 0
+    # True if the provider did not say, for example because the caller left early.
+    estimated: bool = False
 
     @classmethod
     def from_openai(cls, raw: dict[str, Any]) -> "Usage":
@@ -42,3 +52,36 @@ class Usage:
             },
             "completion_tokens_details": {"reasoning_tokens": self.reasoning_tokens},
         }
+
+
+def completion_usage(completion: dict[str, Any], input_tokens: int) -> Usage:
+    """The usage of a whole answer, or an estimate if the provider sent none."""
+    if raw := completion.get("usage"):
+        return Usage.from_openai(raw)
+    written = estimate_tokens(len(orjson.dumps(completion["choices"][0]["message"])))
+    return Usage(prompt_tokens=input_tokens, completion_tokens=written, estimated=True)
+
+
+def estimate_tokens(size: int) -> int:
+    """A quick guess from a size in bytes. Real usage replaces it wherever money is involved."""
+    return size // BYTES_PER_TOKEN
+
+
+def cost_micro_usd(usage: Usage, price: Price) -> Decimal:
+    """What a call costs in millionths of a dollar.
+
+    A price of 2 dollars per million tokens is also 2 micro-dollars per token, so there is nothing
+    to convert.
+    """
+    uncached = usage.prompt_tokens - usage.cached_tokens - usage.cache_write_tokens
+    return (
+        max(0, uncached) * price.input
+        + usage.cached_tokens * price.cached_input
+        + usage.cache_write_tokens * price.cache_write
+        + usage.completion_tokens * price.output
+    )
+
+
+def cost_micro_inr(usage: Usage, price: Price, inr_per_usd: Decimal) -> int:
+    """What a call costs in micro-rupees, rounded up."""
+    return math.ceil(cost_micro_usd(usage, price) * inr_per_usd)
