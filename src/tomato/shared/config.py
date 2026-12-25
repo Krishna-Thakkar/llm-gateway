@@ -58,6 +58,11 @@ class Model(BaseModel):
     default_ttft_ms: int
     prices: list[Price] = []
 
+    def price_on(self, day: date) -> Price:
+        """The newest price that has started by that day."""
+        started = [price for price in self.prices if price.effective_from <= day]
+        return max(started, key=lambda price: price.effective_from)
+
 
 class Catalog(BaseModel):
     """Every enabled model, by name."""

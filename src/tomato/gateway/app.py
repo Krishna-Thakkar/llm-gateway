@@ -8,10 +8,14 @@ import aiohttp
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from tomato.gateway.background import Background
 from tomato.gateway.config_store import ConfigStore
 from tomato.gateway.errors import ApiError, on_api_error
 from tomato.gateway.pipeline import ChatCompletions, authenticate
 from tomato.gateway.providers.registry import create_adapters
+from tomato.gateway.routing.breaker import Breakers
+from tomato.gateway.routing.executor import Executor
+from tomato.gateway.routing.latency import Latencies
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 
@@ -24,11 +28,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The gateway limits its own requests in flight, so the pool does not need a limit.
     connector = aiohttp.TCPConnector(limit=0, keepalive_timeout=60, ttl_dns_cache=300)
     async with aiohttp.ClientSession(connector=connector) as session:
-        app.state.adapters = create_adapters(session, settings)
+        adapters = create_adapters(session, settings)
+        breakers = Breakers(redis, settings)
+        latencies = Latencies(settings.latency_weight, settings.latency_idle_seconds)
+        background = Background()
         app.state.config = ConfigStore(redis, settings.config_refresh_seconds)
-        refreshing = asyncio.create_task(app.state.config.run())
+        app.state.latencies = latencies
+        app.state.executor = Executor(adapters, breakers, latencies, background, settings)
+        refreshing = [
+            asyncio.create_task(app.state.config.run()),
+            asyncio.create_task(breakers.run()),
+        ]
         yield
-        refreshing.cancel()
+        for task in refreshing:
+            task.cancel()
+        await background.wait()
     await redis.aclose()
 
 

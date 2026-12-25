@@ -3,8 +3,9 @@
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from tomato.gateway.providers.base import ProviderError
 from tomato.shared.errors import error_body
+
+RETRY_SOON = {"retry-after": "1"}
 
 
 class ApiError(Exception):
@@ -38,15 +39,3 @@ async def on_api_error(request: Request, error: ApiError) -> JSONResponse:
     if trace_id := getattr(request.state, "trace_id", None):
         headers["x-tomato-trace-id"] = trace_id
     return JSONResponse(error.body, status_code=error.status, headers=headers)
-
-
-def from_provider_error(error: ProviderError) -> ApiError:
-    """The answer when no provider could serve the request."""
-    if error.kind == "bad_request":
-        return ApiError(400, error.message, "provider_rejected_request")
-    return ApiError(
-        503, "No provider could answer this request", "providers_unavailable", None, RETRY_SOON
-    )
-
-
-RETRY_SOON = {"retry-after": "1"}

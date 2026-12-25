@@ -149,7 +149,8 @@ def test_a_rejected_request_returns_the_providers_reason(
     chat: Chat, mock_providers: MockProviders, streaming: bool
 ) -> None:
     """Even for a stream it is a normal 400, because nothing was sent before the first token."""
-    mock_providers.behave("openai", fail_status=400)
+    for provider in ("openai", "anthropic", "gemini", "groq"):
+        mock_providers.behave(provider, fail_status=400)
     response = chat(model="gpt-6-luna", stream=streaming)
     assert response.status_code == 400
     assert response.json()["error"]["message"] == "mock openai failure"

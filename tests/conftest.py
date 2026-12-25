@@ -111,7 +111,16 @@ def control_url(stores: redis.Redis, start_service: StartService) -> str:
 
 
 @pytest.fixture
-def new_key(control_url: str) -> Callable[..., str]:
+def closed_breakers(stores: redis.Redis) -> None:
+    """Forget failures from earlier tests, and wait until the gateway has noticed."""
+    open_before = any(b"open_until" in state for state in stores.hvals("breakers"))
+    stores.delete("breakers")
+    if open_before:
+        time.sleep(0.2)
+
+
+@pytest.fixture
+def new_key(control_url: str, closed_breakers: None) -> Callable[..., str]:
     """Return a function that creates a team and gives its API key."""
 
     def create(**options: object) -> str:
@@ -131,5 +140,8 @@ def gateway_url(control_url: str, mock_url: str, start_service: StartService) ->
         "FIRST_TOKEN_TIMEOUT_SECONDS": "1",
         "CONFIG_REFRESH_SECONDS": "1",
         "MAX_BODY_BYTES": "100000",
+        "ENABLE_TEST_HOOKS": "true",
+        "BREAKER_COOLDOWN_SECONDS": "1",
+        "BREAKER_REFRESH_SECONDS": "0.05",
     }
     return start_service("gateway", env)

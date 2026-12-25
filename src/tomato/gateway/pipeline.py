@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import Coroutine
 from contextlib import aclosing
+from datetime import UTC, datetime
 from typing import Any
 
 from redis.exceptions import RedisError
@@ -12,11 +13,12 @@ from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from tomato.gateway.config_store import ConfigStore
-from tomato.gateway.errors import RETRY_SOON, ApiError, from_provider_error
-from tomato.gateway.providers.base import Adapter, ProviderError
+from tomato.gateway.errors import RETRY_SOON, ApiError
+from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.requests import parse_request, read_body
+from tomato.gateway.routing.executor import Call, Executor
 from tomato.gateway.routing.policy import candidates
-from tomato.gateway.stream import send_stream, wait_for_first_token
+from tomato.gateway.stream import ProviderStream, send_stream
 from tomato.gateway.usage import Usage
 from tomato.shared.config import KeyConfig
 from tomato.shared.ids import new_trace_id
@@ -61,44 +63,72 @@ class ChatCompletions:
         started: float,
         send: Send,
     ) -> None:
-        """Choose a model, call it and send its answer."""
-        models = candidates(chat, key.team, request.app.state.config.catalog)
+        """Get an answer from the first provider that has one, and send it."""
+        state = request.app.state
+        catalog = state.config.catalog
+        today = datetime.now(UTC).date()
+        models = candidates(chat, key.team, catalog, state.latencies, today)
         if not models:
-            message = "No model supports this combination of tools, output format and stop"
+            message = "No model supports this combination of tools, output format, stop and length"
             raise ApiError(400, message, "unsupported_combination")
-        model = models[0]
-        adapter: Adapter = request.app.state.adapters[model.provider]
+        first_choice = chat["model"] if chat["model"] in catalog.models else models[0].name
+        if request.headers.get("x-tomato-no-fallback", "").lower() == "true":
+            models = models[:1]
+        call = Call(chat, models, key.team.id, failing_provider(request, self._settings))
+        executor: Executor = state.executor
+        try:
+            answer = await executor.run(call)
+        except ProviderError as error:
+            raise final_error(error, call) from error
+        model = answer.model
+        overhead_ms = (time.perf_counter() - started - call.waited_seconds) * 1000
         trace_id = request.state.trace_id
         head = {"id": f"chatcmpl-{trace_id}", "created": int(time.time()), "model": model.name}
-        called = time.perf_counter()
-        try:
-            if chat.get("stream"):
-                stream = await wait_for_first_token(
-                    adapter.stream(chat, model), self._settings.first_token_timeout_seconds
-                )
-            else:
-                completion = await adapter.complete(chat, model)
-        except ProviderError as error:
-            raise from_provider_error(error) from error
-        waited = time.perf_counter() - called
-        overhead_ms = (time.perf_counter() - started - waited) * 1000
         headers = {
             "x-tomato-trace-id": trace_id,
             "x-tomato-provider": model.provider,
             "x-tomato-model": model.name,
+            "x-tomato-fallback": "true" if model.name != first_choice else "false",
             "x-tomato-overhead-ms": f"{overhead_ms:.1f}",
         }
-        if chat.get("stream"):
+        if isinstance(answer.content, ProviderStream):
             include_usage = bool((chat.get("stream_options") or {}).get("include_usage"))
-            async with aclosing(stream):
-                await send_stream(send, stream, head, headers, include_usage)
+            # A caller who leaves early is no sign of a failing provider.
+            complete = True
+            try:
+                async with aclosing(answer.content) as stream:
+                    complete = await send_stream(send, stream, head, headers, include_usage)
+            finally:
+                executor.record_stream(call, model, complete)
             return
         body = head | {
             "object": "chat.completion",
-            "choices": completion["choices"],
-            "usage": Usage.from_openai(completion.get("usage") or {}).to_openai(),
+            "choices": answer.content["choices"],
+            "usage": Usage.from_openai(answer.content.get("usage") or {}).to_openai(),
         }
         await JSONResponse(body, headers=headers)(request.scope, request.receive, send)
+
+
+def failing_provider(request: Request, settings: Settings) -> str | None:
+    """The provider named in the failure injection header, which exists only for tests."""
+    header = request.headers.get("x-tomato-chaos")
+    if header is None or not settings.enable_test_hooks:
+        return None
+    action, _, provider = (part.strip().lower() for part in header.partition("="))
+    if action != "fail-provider" or provider not in settings.provider_names:
+        names = ", ".join(settings.provider_names)
+        message = f"Use 'X-Tomato-Chaos: fail-provider=<name>' with one of these names: {names}"
+        raise ApiError(400, message, "invalid_chaos_header")
+    return provider
+
+
+def final_error(error: ProviderError, call: Call) -> ApiError:
+    """What the caller gets when no provider had an answer."""
+    if error.kind == "bad_request":
+        return ApiError(400, error.message, "provider_rejected_request")
+    tried = ", ".join(f"{a.model.name} ({a.failure})" for a in call.attempts)
+    message = f"No provider could answer. Tried: {tried}"
+    return ApiError(503, message, "providers_unavailable", None, RETRY_SOON)
 
 
 async def authenticate(request: Request) -> KeyConfig:

@@ -97,7 +97,7 @@ def test_models_that_cannot_serve_a_request_are_skipped(client: openai.OpenAI) -
 def test_models_and_routes_are_listed(client: openai.OpenAI) -> None:
     """Both can be used as a model name."""
     names = {model.id for model in client.models.list()}
-    assert names == {*MODELS, "default"}
+    assert names == {*MODELS, "cheapest", "fastest", "best_quality"}
 
 
 def test_a_failure_in_the_middle_of_a_stream_reaches_the_caller(

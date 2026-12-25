@@ -61,10 +61,11 @@ async def send_stream(
     head: dict[str, Any],
     headers: dict[str, str],
     include_usage: bool,
-) -> None:
+) -> bool:
     """Send the answer as server-sent events, with the gateway's own ID and model name.
 
-    The status is already sent, so a failure now can only be reported as an event.
+    Returns False if the provider broke off. The status is already sent by then, so the caller can
+    only be told with an event.
     """
     headers = {"content-type": "text/event-stream", "cache-control": "no-cache"} | headers
     head = head | {"object": "chat.completion.chunk"}
@@ -81,10 +82,11 @@ async def send_stream(
         body = {"error": {"message": "The provider stopped answering", "type": "server_error"}}
         body["error"] |= {"code": "stream_interrupted", "param": None}
         await send_event(send, orjson.dumps(body), last=True)
-        return
+        return False
     if include_usage and usage:
         await send_event(send, orjson.dumps(head | {"choices": [], "usage": usage}))
     await send_event(send, b"[DONE]", last=True)
+    return True
 
 
 async def send_event(send: Send, data: bytes, last: bool = False) -> None:

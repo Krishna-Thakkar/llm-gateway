@@ -6,16 +6,17 @@ from tomato.control.tables import ApiKeyRow, RouteRow, TeamRow
 from tomato.shared.ids import hash_key, new_api_key
 
 VISIBLE_KEY_LENGTH = 10
+POLICIES = ("cheapest", "fastest", "best_quality")
 
 
 def new_team(name: str, budget_micro_inr: int | None, blocked_topics: list[str]) -> TeamRow:
-    """A team with one route, which picks the cheapest model."""
+    """A team with one route for each policy, named after it. The cheapest one is the default."""
     return TeamRow(
         name=name,
         monthly_budget_micro_inr=budget_micro_inr,
         blocked_topics=blocked_topics,
-        default_route="default",
-        routes=[RouteRow(name="default", policy="cheapest", candidates=[])],
+        default_route="cheapest",
+        routes=[RouteRow(name=policy, policy=policy, candidates=[]) for policy in POLICIES],
         keys=[],
     )
 
