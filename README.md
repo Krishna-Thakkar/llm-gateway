@@ -53,7 +53,20 @@ for chunk in stream:
     print(chunk.choices[0].delta.content or "", end="")
 ```
 
-`model` can be a model name from `GET /v1/models`, one of the team's routes, or anything else, such as `auto`, to use the team's default route.
+`model` can be:
+
+- a model name from `GET /v1/models`. If that model fails, another one answers.
+- a route of the team. Every team starts with `cheapest`, `fastest` and `best_quality`.
+- anything else, such as `auto`, which uses the team's default route.
+
+To see a fallback, pretend that a provider is down. This works only when test hooks are on, as they are in `make dev`:
+
+```bash
+curl -i localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" \
+  -H "X-Tomato-Chaos: fail-provider=openai" \
+  -d '{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hello"}]}'
+```
 
 Every answer carries these headers:
 
@@ -61,17 +74,18 @@ Every answer carries these headers:
 |---|---|
 | `x-tomato-trace-id` | ID of the request |
 | `x-tomato-provider`, `x-tomato-model` | Who answered |
+| `x-tomato-fallback` | `true` if the first choice did not answer |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
 
 ## Run it on a server
 
-You need an Ubuntu server that you can reach with SSH as root, and a domain name that points to it.
+You need an Ubuntu server that you can reach with SSH as root or as a user with sudo, and a domain name that points to it.
 
 ```bash
 cp .env.example .env                     # fill in the keys, a database password and the domain
-deploy/setup.sh root@your-server         # installs Docker and opens ports 22, 80 and 443
-scp .env root@your-server:/opt/tomato/.env
-deploy/deploy.sh root@your-server        # run again to update
+deploy/setup.sh ubuntu@your-server         # installs Docker and opens ports 22, 80 and 443
+scp .env ubuntu@your-server:/opt/tomato/.env
+deploy/deploy.sh ubuntu@your-server        # run again to update
 make verify URL=https://your-domain
 ```
 
@@ -82,8 +96,9 @@ make verify URL=https://your-domain
 | OpenAI-compatible chat API with streaming and tool calls | Done | [gateway/](src/tomato/gateway) | [test_openai_sdk.py](tests/contract/test_openai_sdk.py) |
 | Adapters for OpenAI, Anthropic, Gemini and Groq | Done | [providers/](src/tomato/gateway/providers) | [test_providers.py](tests/unit/test_providers.py) |
 | API keys per team, live as soon as they are created | Done | [config_store.py](src/tomato/gateway/config_store.py) | [test_gateway.py](tests/integration/test_gateway.py) |
-| Routing policies | Partial. Models that cannot serve a request are skipped, but the policies do not order the rest yet | [policy.py](src/tomato/gateway/routing/policy.py) | [test_openai_sdk.py](tests/contract/test_openai_sdk.py) |
-| Fallback, retries and circuit breaker | Not started | | |
+| Routing policies: cheapest, fastest, best quality | Done. Routes cannot be edited yet, because that needs the admin UI | [policy.py](src/tomato/gateway/routing/policy.py) | [test_policy.py](tests/unit/test_policy.py) |
+| Retries and fallback to another provider | Done | [executor.py](src/tomato/gateway/routing/executor.py) | [test_routing.py](tests/integration/test_routing.py) |
+| Circuit breaker per provider and model | Done | [breaker.py](src/tomato/gateway/routing/breaker.py) | [test_breaker.py](tests/integration/test_breaker.py) |
 | Rate limits and budgets | Not started. Limits are stored but not enforced | | |
 | Traces and admin UI | Not started | | |
 | Guardrails and semantic cache | Not started | | |

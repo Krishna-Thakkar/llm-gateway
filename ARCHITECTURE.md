@@ -147,7 +147,7 @@ flowchart TD
 
 **Two sets of timeouts.** Streaming calls have a limit on the time to first token and on silence between chunks. Calls that do not stream have one longer limit, because their first byte arrives with the whole answer.
 
-**Circuit breaker.** One per provider and model. It opens after at least 5 failures at a failure rate of 50% or more within 30 seconds, waits 20 seconds, then lets one probe through at a time. A worker applies its own results at once and picks up other workers' results within a second. If every breaker is open, the gateway tries the one closest to reopening.
+**Circuit breaker.** One per provider and model. It opens after at least 5 failures at a failure rate of 50% or more within 30 seconds, waits 20 seconds, then lets one probe through at a time. All breakers are fields of one Redis hash, so a worker reads them with one command every second. A script adds a result, which keeps parallel results from overwriting each other. A worker applies its own results at once and picks up other workers' results within a second. If every breaker is open, the gateway tries the one closest to reopening.
 
 **Failure injection** goes through the same path, with one difference: its breaker is keyed by team and failed provider, so one team's test cannot affect another team's routing.
 
@@ -335,7 +335,8 @@ erDiagram
 | `budget:{team}:2026-12` | hash of tokens and micro-rupees | Never |
 | `resv:{team}` | sorted set of open reservations | Each entry has its own deadline |
 | `cache:{team}:*` | hash with a vector | The team's cache TTL |
-| `breaker:{scope}:{model}` | hash | After a quiet period |
+| `breakers` | hash with one field per scope and model | Each field after a quiet period |
+| `breaker-probe:{scope}:{model}` | string | After 30 seconds |
 | `stream:traces`, `stream:jobs` | stream | Capped by length |
 
 The `{team}` part is a hash tag. It keeps the keys used by one Lua script on the same node if Redis becomes a cluster.

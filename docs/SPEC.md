@@ -190,6 +190,7 @@ Each feature lists behaviour, then the checks that prove it works.
 - A known model name is used first, with the team's policy as the fallback list.
 - A route name such as `support-chat` uses that route's policy.
 - Any other name, including `auto`, uses the team's default route.
+- Every team starts with three routes named after the policies, and `cheapest` is the default.
 
 | Policy | Order of candidates |
 |---|---|
@@ -509,7 +510,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `budget:{team}:2026-12` | hash | Spent tokens and micro-rupees |
 | `resv:{team}` | sorted set | Open reservations with expiry |
 | `cache:{team}:*` | hash with vector | Semantic cache, with TTL |
-| `breaker:{scope}:{model}` | hash | Breaker counts and state |
+| `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
+| `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
 | `stream:traces`, `stream:jobs` | stream | Work for the workers |
 
 Keys used by one Lua script share the `{team}` hash tag, so they stay on one node if Redis becomes a cluster. The eviction policy only removes keys that have a TTL, so budgets are never evicted. The append-only file is on, so budgets survive a restart.
