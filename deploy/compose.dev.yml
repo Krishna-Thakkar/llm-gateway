@@ -6,6 +6,8 @@ services:
   gateway:
     environment:
       MOCK_PROVIDERS_URL: http://mockllm:8000
+      # Mock providers cost nothing, and load tests send a lot.
+      PLATFORM_DAILY_BUDGET_INR: 1000000
     depends_on:
       mockllm: { condition: service_healthy }
 

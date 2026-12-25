@@ -48,6 +48,8 @@ services:
     environment:
       <<: *common-env
       ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}
+      INR_PER_USD: ${INR_PER_USD:-93}
+      PLATFORM_DAILY_BUDGET_INR: ${PLATFORM_DAILY_BUDGET_INR:-200}
       # Provider keys are given to this service and to no other.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -58,8 +60,10 @@ services:
 
   control:
     <<: *python-service
+    # Only Caddy can reach this service, so the caller's address in its headers can be trusted.
     command: >
       uvicorn tomato.control.app:app --host 0.0.0.0 --port 8000 --no-access-log
+      --forwarded-allow-ips=*
     environment:
       <<: *database-env
       ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}

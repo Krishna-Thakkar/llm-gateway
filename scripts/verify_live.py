@@ -10,6 +10,8 @@ import json
 import sys
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from typing import Any
 
 import httpx2
@@ -160,6 +162,67 @@ def check_no_leftovers(live: Deployment, provider: str) -> str:
     return f"still answered by {model}"
 
 
+def is_refused(client: openai.OpenAI, model: str = "auto") -> openai.RateLimitError | None:
+    """Send one request, and return the error if a limit stopped it."""
+    try:
+        client.chat.completions.create(model=model, messages=GREETING, max_tokens=300)
+    except openai.RateLimitError as error:
+        return error
+    return None
+
+
+def check_rate_limit(live: Deployment) -> str:
+    """20 requests at once with a limit of 5 give exactly 5 answers."""
+    client = live.new_client(rpm=5)
+    with ThreadPoolExecutor(20) as pool:
+        errors = list(pool.map(lambda _: is_refused(client), range(20)))
+    refused = [error for error in errors if error]
+    assert len(refused) == 15, f"{20 - len(refused)} were answered"
+    assert {error.code for error in refused} == {"rate_limit_exceeded"}
+    assert all(1 <= int(error.response.headers["retry-after"]) <= 60 for error in refused)
+    return f"5 answered, 15 refused with 429 {refused[0].code}"
+
+
+def check_zero_budget(live: Deployment) -> str:
+    """Nothing may be spent, so the first request is refused."""
+    error = is_refused(live.new_client(budget_inr=0))
+    assert error, "a request without budget was answered"
+    assert error.code == "budget_exceeded", f"code {error.code}"
+    return f"429 {error.code}"
+
+
+def check_small_budget(live: Deployment) -> str:
+    """A budget of one paisa allows some requests and then no more."""
+    client = live.new_client(budget_inr=0.01)
+    for answered in range(100):
+        if error := is_refused(client):
+            assert answered, "the first request was refused"
+            assert error.code == "budget_exceeded", f"code {error.code}"
+            return f"{answered} answered, then 429 {error.code}"
+    raise AssertionError("100 requests were answered for one paisa")
+
+
+def check_accounting(live: Deployment) -> str:
+    """The team's report equals the sum of the usage in its answers, streamed or not."""
+    client = live.new_client()
+    total = 0
+    for model in live.models.values():
+        request = {"model": model, "messages": GREETING}
+        total += client.chat.completions.create(**request).usage.total_tokens
+        options = {"include_usage": True}
+        for chunk in client.chat.completions.create(**request, stream=True, stream_options=options):
+            total += chunk.usage.total_tokens if chunk.usage else 0
+    report: dict[str, Any] = {}
+    for _ in range(20):
+        report = client.get("/usage", cast_to=dict[str, Any])
+        if report["total_tokens"] >= total:
+            break
+        time.sleep(0.1)
+    assert report["total_tokens"] == total, f"{report['total_tokens']} against {total} tokens"
+    assert Decimal(report["spent_inr"]) > 0, "nothing was charged"
+    return f"{total} tokens in {2 * len(live.models)} answers, {report['spent_inr']} rupees"
+
+
 def main() -> int:
     """Run every check, print a line for each, and return the exit code."""
     live = Deployment(sys.argv[1])
@@ -168,6 +231,10 @@ def main() -> int:
         ("wrong key", lambda: check_wrong_key(live)),
         ("unknown model name", lambda: check_auto(live)),
         ("policies", lambda: check_policies(live)),
+        ("rate limit", lambda: check_rate_limit(live)),
+        ("zero budget", lambda: check_zero_budget(live)),
+        ("small budget", lambda: check_small_budget(live)),
+        ("accounting", lambda: check_accounting(live)),
     ]
     for provider, model in live.models.items():
         checks += [
