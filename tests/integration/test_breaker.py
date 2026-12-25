@@ -11,6 +11,9 @@ from tomato.shared.redis import create_redis
 from tomato.shared.settings import Settings
 
 COOLDOWN = 0.3
+PROBE = 0.2
+# Added to every wait, because Redis and the test do not read the same clock at the same moment.
+MARGIN = 0.05
 NAME = "all:gpt-6-luna"
 
 
@@ -28,7 +31,7 @@ def worker(connection: Redis) -> Breakers:
     settings = Settings(
         breaker_cooldown_seconds=COOLDOWN,
         breaker_max_cooldown_seconds=COOLDOWN * 3,
-        breaker_probe_seconds=0.2,
+        breaker_probe_seconds=PROBE,
     )
     return Breakers(connection, settings)
 
@@ -99,7 +102,7 @@ async def test_one_probe_at_a_time_and_two_successes_close_it(connection: Redis)
     await fail(one, 5)
     await two.refresh()
     assert not await two.admits(NAME)
-    await asyncio.sleep(COOLDOWN)
+    await asyncio.sleep(COOLDOWN + MARGIN)
     assert sorted([await one.admits(NAME), await two.admits(NAME)]) == [False, True]
     await one.record(NAME, "ok")
     assert await two.admits(NAME)
@@ -117,7 +120,7 @@ async def test_a_failed_probe_doubles_the_cooldown_up_to_a_limit(connection: Red
     await fail(breakers, 5)
     for expected in (COOLDOWN, COOLDOWN * 2, COOLDOWN * 3, COOLDOWN * 3):
         assert breakers.state(NAME).cooldown == pytest.approx(expected)
-        await asyncio.sleep(expected)
+        await asyncio.sleep(expected + MARGIN)
         assert await breakers.admits(NAME)
         await fail(breakers, 1)
         assert not await breakers.admits(NAME)
@@ -127,10 +130,10 @@ async def test_a_lost_probe_does_not_block_the_next_one(connection: Redis) -> No
     """The worker that sent it may have died."""
     breakers = worker(connection)
     await fail(breakers, 5)
-    await asyncio.sleep(COOLDOWN)
+    await asyncio.sleep(COOLDOWN + MARGIN)
     assert await breakers.admits(NAME)
     assert not await breakers.admits(NAME)
-    await asyncio.sleep(0.2)
+    await asyncio.sleep(PROBE + MARGIN)
     assert await breakers.admits(NAME)
 
 
