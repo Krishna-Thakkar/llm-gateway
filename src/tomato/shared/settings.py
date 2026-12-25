@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6380/0"
     redis_timeout_seconds: float = 0.5
+    redis_max_connections: int = 50
     database_url: str = "postgresql+asyncpg://tomato:tomato@localhost:5433/tomato"
 
     # Providers in use, separated by commas. The gateway and the control plane must agree on it.
@@ -32,6 +33,27 @@ class Settings(BaseSettings):
     chunk_timeout_seconds: float = 35
     response_timeout_seconds: float = 60
     total_timeout_seconds: float = 120
+
+    max_attempts: int = 5
+    retry_pause_min_seconds: float = 0.1
+    retry_pause_max_seconds: float = 0.3
+    # A provider that asks for a longer pause than this is left for another one.
+    retry_after_max_seconds: float = 1
+
+    # The breaker opens when both the number and the share of failures in the window are reached.
+    breaker_window_seconds: float = 30
+    breaker_min_failures: int = 5
+    breaker_failure_rate: float = 0.5
+    breaker_cooldown_seconds: float = 20
+    breaker_max_cooldown_seconds: float = 120
+    breaker_probes_to_close: int = 2
+    # How long a probe may take before another worker may send one.
+    breaker_probe_seconds: float = 30
+    breaker_refresh_seconds: float = 1
+
+    # Share of the newest value in the average time to first token.
+    latency_weight: float = 0.2
+    latency_idle_seconds: float = 300
 
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000
