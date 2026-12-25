@@ -13,7 +13,7 @@ import redis
 
 from tomato.shared.settings import Settings
 
-StartService = Callable[[str, dict[str, str]], str]
+StartService = Callable[..., str]
 
 
 def free_port() -> int:
@@ -28,8 +28,8 @@ def start_service() -> Iterator[StartService]:
     """Return a function that starts a service and gives its URL. All stop when the run ends."""
     running: list[subprocess.Popen[bytes]] = []
 
-    def start(module: str, env: dict[str, str]) -> str:
-        """Start `tomato.<module>.app` and wait until it answers."""
+    def start(module: str, env: dict[str, str], healthy: bool = True) -> str:
+        """Start `tomato.<module>.app` and wait until it is healthy, or until it answers at all."""
         port = free_port()
         command = [sys.executable, "-m", "uvicorn", f"tomato.{module}.app:app"]
         options = ["--port", str(port), "--log-level", "warning"]
@@ -41,10 +41,11 @@ def start_service() -> Iterator[StartService]:
             if process.poll() is not None:
                 raise RuntimeError(f"{module} stopped while starting")
             try:
-                if httpx2.get(f"{url}/healthz").status_code == 200:
+                if httpx2.get(f"{url}/healthz").status_code == 200 or not healthy:
                     return url
             except httpx2.TransportError:
-                time.sleep(0.05)
+                pass
+            time.sleep(0.05)
         raise RuntimeError(f"{module} did not become ready")
 
     yield start
@@ -120,3 +121,15 @@ def new_key(control_url: str) -> Callable[..., str]:
         return response.json()["api_key"]
 
     return create
+
+
+@pytest.fixture(scope="session")
+def gateway_url(control_url: str, mock_url: str, start_service: StartService) -> str:
+    """The gateway, with mock providers and short waits."""
+    env = {
+        "MOCK_PROVIDERS_URL": mock_url,
+        "FIRST_TOKEN_TIMEOUT_SECONDS": "1",
+        "CONFIG_REFRESH_SECONDS": "1",
+        "MAX_BODY_BYTES": "100000",
+    }
+    return start_service("gateway", env)

@@ -56,7 +56,7 @@ async def set_behaviour(change: BehaviourChange) -> dict[str, str]:
 
 @app.get("/mock/requests")
 async def list_requests() -> list[dict[str, Any]]:
-    """Every request body received, oldest first."""
+    """Every request received, oldest first, and how its stream ended."""
     return list(received)
 
 
@@ -205,7 +205,8 @@ async def chat_completions(provider: str, request: Request) -> Response:
     if provider not in ("openai", "groq", "gemini"):
         raise HTTPException(404)
     body = orjson.loads(await request.body())
-    received.append({"provider": provider, "body": body})
+    entry = {"provider": provider, "body": body}
+    received.append(entry)
     behaviour = behaviours.setdefault(provider, Behaviour())
     if failed := failure(provider, behaviour):
         return failed
@@ -222,7 +223,7 @@ async def chat_completions(provider: str, request: Request) -> Response:
     answer = decide(provider, behaviour, body, tools, answering_tool, schema)
     if body.get("stream"):
         events = openai_stream(provider, body, answer, behaviour)
-        return StreamingResponse(events, media_type="text/event-stream")
+        return StreamingResponse(track(entry, events), media_type="text/event-stream")
     await asyncio.sleep((behaviour.first_token_ms + behaviour.chunk_ms * len(answer.words)) / 1000)
     message: dict[str, Any] = {"role": "assistant", "content": "".join(answer.words) or None}
     if answer.calls:
@@ -237,6 +238,18 @@ async def chat_completions(provider: str, request: Request) -> Response:
         | {"created": int(time.time()), "model": body["model"], "choices": [choice]}
         | {"usage": openai_usage(answer.prompt_words, answer.completion_words)}
     )
+
+
+async def track(entry: dict[str, Any], events: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    """Note whether a stream was read to the end or cut off by the caller."""
+    entry["outcome"] = "running"
+    try:
+        async for event in events:
+            yield event
+    except (asyncio.CancelledError, GeneratorExit):
+        entry["outcome"] = "cancelled"
+        raise
+    entry["outcome"] = "finished"
 
 
 def openai_usage(prompt: int, completion: int) -> dict[str, int]:
@@ -305,7 +318,8 @@ async def openai_stream(
 async def anthropic_messages(request: Request) -> Response:
     """The Anthropic Messages endpoint."""
     body = orjson.loads(await request.body())
-    received.append({"provider": "anthropic", "body": body})
+    entry = {"provider": "anthropic", "body": body}
+    received.append(entry)
     behaviour = behaviours.setdefault("anthropic", Behaviour())
     if failed := failure("anthropic", behaviour):
         return failed
@@ -322,7 +336,7 @@ async def anthropic_messages(request: Request) -> Response:
     answer = decide("anthropic", behaviour, body, tools, answering_tool, schema)
     if body.get("stream"):
         events = anthropic_stream(body, answer, behaviour)
-        return StreamingResponse(events, media_type="text/event-stream")
+        return StreamingResponse(track(entry, events), media_type="text/event-stream")
     await asyncio.sleep((behaviour.first_token_ms + behaviour.chunk_ms * len(answer.words)) / 1000)
     content: list[dict[str, Any]] = []
     if answer.words:

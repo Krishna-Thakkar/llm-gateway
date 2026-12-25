@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Any
 
-from tomato.gateway.providers.base import Endpoint, HttpClient, output_limit
+from tomato.gateway.providers.base import Endpoint, HttpClient, ProviderError, output_limit
 from tomato.shared.config import Model
 
 # Everything else in a request is ignored, because providers disagree on which extras they reject.
@@ -32,7 +32,10 @@ class OpenAICompatibleAdapter:
 
     async def complete(self, request: dict[str, Any], model: Model) -> dict[str, Any]:
         """Return a whole chat completion."""
-        return await self._http.fetch(self._endpoint, build_body(request, model))
+        completion = await self._http.fetch(self._endpoint, build_body(request, model))
+        if not completion.get("choices"):
+            raise ProviderError("server", "The provider sent no answer")
+        return completion
 
     async def stream(self, request: dict[str, Any], model: Model) -> AsyncIterator[dict[str, Any]]:
         """Yield chunks, with the tool call index and finish reason that Gemini gets wrong."""
