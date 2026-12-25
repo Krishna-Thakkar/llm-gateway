@@ -1,0 +1,21 @@
+# Throwaway Redis and Postgres for the tests. Nothing is kept on disk.
+name: tomato-test
+services:
+  redis:
+    image: redis:8.4-alpine
+    command: redis-server --save "" --appendonly no
+    ports: ["127.0.0.1:6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: tomato
+      POSTGRES_DB: tomato
+    tmpfs: /var/lib/postgresql/data
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tomato"]
+      interval: 1s

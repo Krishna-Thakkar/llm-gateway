@@ -12,11 +12,6 @@ CATALOG_KEY = "cfg:catalog"
 CHANGED_CHANNEL = "cfg:changed"
 
 
-def team_key(team_id: str) -> str:
-    """Redis key of a team's config."""
-    return f"cfg:team:{team_id}"
-
-
 def api_key_key(key_hash: str) -> str:
     """Redis key of an API key's config."""
     return f"cfg:key:{key_hash}"
@@ -91,8 +86,11 @@ class TeamConfig(BaseModel):
 
 
 class KeyConfig(BaseModel):
-    """Everything the gateway needs to know about an API key."""
+    """Everything the gateway needs to know about an API key.
+
+    The team is stored inside every key, so a key the gateway has not seen costs one Redis read.
+    """
 
     id: str
-    team_id: str
     rpm: int
+    team: TeamConfig

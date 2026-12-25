@@ -1,6 +1,9 @@
-.PHONY: test lint
+.PHONY: test-stores test lint
 
-test: ## Unit and integration tests
+test-stores: ## Throwaway Redis and Postgres for the tests
+	docker compose -f deploy/compose.test.yml up -d --wait --quiet-pull
+
+test: test-stores ## Unit and integration tests
 	uv run --locked pytest -q
 
 lint: ## Python checks

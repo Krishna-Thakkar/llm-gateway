@@ -9,6 +9,9 @@ from collections.abc import Callable, Iterator
 
 import httpx2
 import pytest
+import redis
+
+from tomato.shared.settings import Settings
 
 StartService = Callable[[str, dict[str, str]], str]
 
@@ -86,3 +89,34 @@ def mock_providers(mock_url: str) -> MockProviders:
     providers = MockProviders(mock_url)
     providers.reset()
     return providers
+
+
+@pytest.fixture(scope="session")
+def stores() -> redis.Redis:
+    """Empty Redis and Postgres with the current tables. Returns the Redis connection."""
+    alembic = [sys.executable, "-m", "alembic"]
+    subprocess.run([*alembic, "downgrade", "base"], check=True)
+    subprocess.run([*alembic, "upgrade", "head"], check=True)
+    connection = redis.Redis.from_url(Settings().redis_url)
+    connection.flushall()
+    return connection
+
+
+@pytest.fixture(scope="session")
+def control_url(stores: redis.Redis, start_service: StartService) -> str:
+    """The control plane with test hooks on, republishing every second."""
+    env = {"ENABLE_TEST_HOOKS": "true", "CONFIG_REPUBLISH_SECONDS": "1"}
+    return start_service("control", env)
+
+
+@pytest.fixture
+def new_key(control_url: str) -> Callable[..., str]:
+    """Return a function that creates a team and gives its API key."""
+
+    def create(**options: object) -> str:
+        """Create a team with the given limits."""
+        response = httpx2.post(f"{control_url}/api/eval/team", json=options)
+        response.raise_for_status()
+        return response.json()["api_key"]
+
+    return create

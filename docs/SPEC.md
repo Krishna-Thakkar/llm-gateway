@@ -476,14 +476,14 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 - `POST /api/eval/team` takes optional `rpm`, `budget_inr` and `blocked_topics`, creates a team with one key and returns `{"api_key": "..."}`. An empty or missing body works.
 - `GET /api/eval/providers` returns `{"providers": ["openai", ...]}`, the names the chaos header accepts.
 
-**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Keys are live before the create call returns.
+**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis, once under each of its keys, and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Keys are live before the create call returns.
 
 ## 6. Data model
 
 | Table | Key columns |
 |---|---|
 | `users` | email, password_hash, role |
-| `teams` | name, monthly_token_budget, monthly_budget_micro_inr, blocked_topics, cache settings, default_route_id |
+| `teams` | name, monthly_token_budget, monthly_budget_micro_inr, blocked_topics, cache settings, default_route |
 | `api_keys` | team_id, key_hash, prefix, rpm, revoked_at |
 | `models` | provider, name, capabilities, request_defaults, max_input_tokens, min_output_tokens, quality_score, default_ttft_ms, enabled |
 | `model_prices` | model_id, effective_from, input, cached_input, cache_write and output USD per million |
@@ -503,7 +503,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 
 | Key | Type | Purpose |
 |---|---|---|
-| `cfg:catalog`, `cfg:team:{id}`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Config copy |
+| `cfg:catalog`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Config copy. A key's entry includes its team, so one read is enough |
 | `rl:{team}:key` | sorted set | Rate limit window |
 | `budget:{team}:2026-12` | hash | Spent tokens and micro-rupees |
 | `resv:{team}` | sorted set | Open reservations with expiry |

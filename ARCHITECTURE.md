@@ -257,7 +257,7 @@ erDiagram
         bigint monthly_budget_micro_inr
         text[] blocked_topics
         jsonb cache_settings
-        uuid default_route_id FK
+        text default_route
     }
     api_keys {
         uuid id PK
@@ -330,7 +330,7 @@ erDiagram
 
 | Key | Type | Expires |
 |---|---|---|
-| `cfg:catalog`, `cfg:team:{id}`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Never |
+| `cfg:catalog`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Never |
 | `rl:{team}:key` | sorted set of request times | After the window |
 | `budget:{team}:2026-12` | hash of tokens and micro-rupees | Never |
 | `resv:{team}` | sorted set of open reservations | Each entry has its own deadline |

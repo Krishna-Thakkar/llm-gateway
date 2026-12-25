@@ -1,13 +1,17 @@
 """The models the platform starts with, with prices from each provider's price list.
 
-This list only fills an empty database. After that, the database is the record. Prices were read on
-25 December 2026.
+A model is added only if the database does not have it. After that, the database is the record.
+Prices were read on 25 December 2026.
 """
 
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tomato.control.tables import ModelPriceRow, ModelRow
 from tomato.shared.config import Capabilities, Model, Price
 
 
@@ -124,3 +128,14 @@ STARTING_MODELS = [
         prices=[usd("0.33", "0.17", "0.33", "0.71")],
     ),
 ]
+
+
+async def add_missing_models(session: AsyncSession) -> None:
+    """Insert the starting models that are not in the database yet."""
+    known = set(await session.scalars(select(ModelRow.name)))
+    for model in STARTING_MODELS:
+        if model.name not in known:
+            row = ModelRow(**model.model_dump(exclude={"prices"}))
+            row.prices = [ModelPriceRow(**price.model_dump()) for price in model.prices]
+            session.add(row)
+    await session.commit()
