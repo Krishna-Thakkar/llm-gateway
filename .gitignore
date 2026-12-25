@@ -1,0 +1,26 @@
+# private notes and source material
+private/
+*.pdf
+/*.txt
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# local settings
+.claude/settings.local.json
+.DS_Store
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+dist/
+playwright-report/
+test-results/
