@@ -123,6 +123,43 @@ def check_tools(live: Deployment, model: str, streaming: bool) -> str:
     return f"second turn on {answer.model}"
 
 
+def check_policies(live: Deployment) -> str:
+    """Every policy can be used as a model name."""
+    answers = []
+    for policy in ("cheapest", "fastest", "best_quality"):
+        completion = live.client.chat.completions.create(model=policy, messages=GREETING)
+        answers.append(f"{policy}: {completion.model}")
+    return ", ".join(answers)
+
+
+def check_failed_provider(live: Deployment, provider: str, streaming: bool, tools: bool) -> str:
+    """With one provider failing, a request that names its model is answered by another one."""
+    request: dict[str, Any] = {
+        "model": live.models[provider],
+        "messages": [QUESTION] if tools else GREETING,
+        "extra_headers": {"X-Tomato-Chaos": f"fail-provider={provider}"},
+    }
+    if tools:
+        request["tools"] = [ORDER_TOOL]
+    if streaming:
+        with live.client.chat.completions.stream(**request) as events:
+            completion = events.get_final_completion()
+    else:
+        completion = live.client.chat.completions.create(**request)
+    message = completion.choices[0].message
+    assert completion.model != live.models[provider], "the failed provider answered"
+    assert message.tool_calls if tools else message.content, "empty answer"
+    return f"answered by {completion.model}"
+
+
+def check_no_leftovers(live: Deployment, provider: str) -> str:
+    """Injected failures must not change where requests without the header go."""
+    model = live.models[provider]
+    completion = live.client.chat.completions.create(model=model, messages=GREETING)
+    assert completion.model == model, f"answered by {completion.model}"
+    return f"still answered by {model}"
+
+
 def main() -> int:
     """Run every check, print a line for each, and return the exit code."""
     live = Deployment(sys.argv[1])
@@ -130,6 +167,7 @@ def main() -> int:
         ("test hooks", lambda: check_hooks(live)),
         ("wrong key", lambda: check_wrong_key(live)),
         ("unknown model name", lambda: check_auto(live)),
+        ("policies", lambda: check_policies(live)),
     ]
     for provider, model in live.models.items():
         checks += [
@@ -138,6 +176,22 @@ def main() -> int:
             (f"{provider} tool call", lambda m=model: check_tools(live, m, False)),
             (f"{provider} streamed tool call", lambda m=model: check_tools(live, m, True)),
         ]
+    for provider in live.models:
+        for name, streaming, tools in (
+            ("plain", False, False),
+            ("streaming", True, False),
+            ("tool call", False, True),
+            ("streamed tool call", True, True),
+        ):
+            checks.append(
+                (
+                    f"{provider} down, {name}",
+                    lambda p=provider, s=streaming, t=tools: check_failed_provider(live, p, s, t),
+                )
+            )
+        checks.append(
+            (f"{provider} after the failures", lambda p=provider: check_no_leftovers(live, p))
+        )
     failed = 0
     for name, check in checks:
         started = time.perf_counter()

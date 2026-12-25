@@ -47,6 +47,7 @@ services:
     stop_grace_period: 30s
     environment:
       <<: *common-env
+      ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}
       # Provider keys are given to this service and to no other.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
