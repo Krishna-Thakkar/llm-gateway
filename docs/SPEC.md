@@ -166,7 +166,8 @@ Each feature lists behaviour, then the checks that prove it works.
 | OpenAI rejects `max_tokens` on current models | Send `max_completion_tokens` |
 | OpenAI accepts tools on Chat Completions only with reasoning off | Turn it off when tools are present |
 | OpenAI rejects `temperature` and `top_p` while the model reasons | Leave them out when reasoning is on |
-| Gemini ends a streamed tool call with `stop` instead of `tool_calls` | Correct the finish reason |
+| Gemini ends a streamed tool call with `stop` instead of `tool_calls`, and repeats `role` in every chunk | Correct the finish reason and send the role once |
+| A reply sent back as history holds extra fields and nulls that other providers reject | Forward only the fields every provider accepts |
 | Claude Haiku 5.5 rejects `temperature`, `top_p` and `top_k` | Leave them out |
 | Groq rejects a JSON schema together with tools | Skip it for that combination |
 | Some prices rise above a prompt size | Cap the model's input at that size in the catalog |

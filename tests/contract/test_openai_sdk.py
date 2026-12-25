@@ -57,10 +57,10 @@ def test_usage_is_not_streamed_unless_asked_for(client: openai.OpenAI) -> None:
 
 
 @pytest.mark.parametrize("model", ONE_PER_PROVIDER)
+@pytest.mark.parametrize("other", ONE_PER_PROVIDER)
 @pytest.mark.parametrize("streaming", [False, True])
-def test_tool_round_trip(client: openai.OpenAI, model: str, streaming: bool) -> None:
-    """The second turn goes to another provider, with the history the first one wrote."""
-    other = ONE_PER_PROVIDER[ONE_PER_PROVIDER.index(model) - 1]
+def test_tool_round_trip(client: openai.OpenAI, model: str, other: str, streaming: bool) -> None:
+    """The second turn sends back the reply exactly as the SDK holds it, nulls and extras too."""
     question = user("look up both orders")
     first = {"model": model, "messages": [question], "tools": [ORDER_TOOL]}
     if streaming:
@@ -77,7 +77,7 @@ def test_tool_round_trip(client: openai.OpenAI, model: str, streaming: bool) -> 
     messages = [question, reply.message.to_dict(), *results]
     second = client.chat.completions.create(model=other, messages=messages, tools=[ORDER_TOOL])
     assert second.model == other
-    assert second.choices[0].message.content
+    assert "delivered" in second.choices[0].message.content
 
 
 def test_unknown_model_uses_the_default_route(client: openai.OpenAI) -> None:

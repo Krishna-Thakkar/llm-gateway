@@ -98,6 +98,13 @@ def text_of(content: Any) -> str:  # noqa: ANN401
     return content or ""
 
 
+def tool_result(message: dict[str, Any]) -> str:
+    """The text of a tool result, which Anthropic wraps in a content block."""
+    if message["role"] == "tool":
+        return text_of(message["content"])
+    return next(b["content"] for b in message["content"] if b["type"] == "tool_result")
+
+
 class Answer(BaseModel):
     """What the fake model decided to say, before it is put in a provider's format."""
 
@@ -119,7 +126,7 @@ def decide(
     answering_tool: bool,
     schema: dict[str, Any] | None,
 ) -> Answer:
-    """Choose between a queued reply, tool calls, JSON and an echo of the last message."""
+    """Choose between a queued reply, tool calls, JSON and an echo of the question or result."""
     messages = body["messages"]
     prompt_words = len(orjson.dumps(messages).split())
     last_user = next((text_of(m["content"]) for m in reversed(messages) if m["role"] == "user"), "")
@@ -144,7 +151,8 @@ def decide(
     if behaviour.answer_words:
         words = [f"word{i} " for i in range(behaviour.answer_words)]
     else:
-        words = [w + " " for w in f"Mock {provider} answer to: {last_user[:300]}".split()]
+        question = tool_result(messages[-1]) if answering_tool else last_user
+        words = [w + " " for w in f"Mock {provider} answer to: {question[:300]}".split()]
     words[-1] = words[-1].rstrip()
     return Answer(words=words, calls=[], prompt_words=prompt_words)
 
@@ -178,9 +186,16 @@ def check_quirks(provider: str, body: dict[str, Any]) -> str | None:
             return "Function tools need reasoning_effort none"
         if reasoning and ("temperature" in body or "top_p" in body):
             return "temperature needs reasoning_effort none"
-    if provider == "groq" and tools and body.get("response_format"):
-        return "response_format cannot be used with tools"
+    if provider == "groq":
+        if tools and body.get("response_format"):
+            return "response_format cannot be used with tools"
+        if any("annotations" in m or "refusal" in m for m in body["messages"]):
+            return "property 'annotations' is unsupported"
     if provider == "gemini":
+        if any(
+            m.get(k, "") is None for m in body["messages"] for k in ("refusal", "function_call")
+        ):
+            return "Value is not a struct: null"
         return missing_signature(body["messages"])
     if provider == "anthropic" and any(k in body for k in ("temperature", "top_p", "top_k")):
         return "temperature is not supported"
@@ -230,6 +245,8 @@ async def chat_completions(provider: str, request: Request) -> Response:
         calls = [openai_call(provider, c, i) for i, c in enumerate(answer.calls)]
         # Only stream chunks carry an index.
         message["tool_calls"] = [{k: v for k, v in c.items() if k != "index"} for c in calls]
+    if provider == "openai":
+        message |= {"refusal": None, "annotations": []}
     finish = "tool_calls" if answer.calls else "stop"
     choice = {"index": 0, "message": message, "finish_reason": finish}
     head = {"id": f"mock-{uuid.uuid4().hex[:8]}", "object": "chat.completion"}
@@ -291,7 +308,11 @@ async def openai_stream(
     deltas: list[dict[str, Any]] = [{"content": word} for word in answer.words]
     for position, call in enumerate(answer.calls):
         deltas.append({"tool_calls": [openai_call(provider, call, position)]})
-    deltas[0] = {"role": "assistant"} | deltas[0]
+    if provider == "openai":
+        deltas[0]["refusal"] = None
+    # Gemini repeats the role in every chunk.
+    for delta in deltas if provider == "gemini" else deltas[:1]:
+        delta["role"] = "assistant"
     await asyncio.sleep(behaviour.first_token_ms / 1000)
     for number, delta in enumerate(deltas):
         if behaviour.stream_error_after == number:

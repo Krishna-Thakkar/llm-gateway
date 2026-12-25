@@ -18,6 +18,8 @@ FORWARDED_FIELDS = (
     "response_format",
 )
 
+MESSAGE_FIELDS = ("role", "content", "name", "tool_call_id")
+
 # Google's documented value for tool calls that Gemini did not write itself.
 SIGNATURE_PLACEHOLDER = "skip_thought_signature_validator"
 
@@ -38,16 +40,24 @@ class OpenAICompatibleAdapter:
         return completion
 
     async def stream(self, request: dict[str, Any], model: Model) -> AsyncIterator[dict[str, Any]]:
-        """Yield chunks, with the tool call index and finish reason that Gemini gets wrong."""
+        """Yield chunks, and correct what Gemini does differently from the others.
+
+        It leaves out the index of a tool call, repeats the role in every chunk, and ends a tool
+        call with the finish reason "stop".
+        """
         body = build_body(request, model)
         body["stream"] = True
         body["stream_options"] = {"include_usage": True}
         calls_seen = 0
-        has_calls = False
+        has_calls = has_role = False
         async with aclosing(self._http.events(self._endpoint, body)) as events:
             async for chunk in events:
                 for choice in chunk.get("choices") or []:
-                    for call in (choice.get("delta") or {}).get("tool_calls") or []:
+                    delta = choice.get("delta") or {}
+                    if has_role:
+                        delta.pop("role", None)
+                    has_role = has_role or "role" in delta
+                    for call in delta.get("tool_calls") or []:
                         has_calls = True
                         # Gemini sends each call whole and without an index, so counting is enough.
                         if "index" not in call:
@@ -81,17 +91,34 @@ def build_body(request: dict[str, Any], model: Model) -> dict[str, Any]:
 
 
 def build_messages(messages: list[dict[str, Any]], provider: str) -> list[dict[str, Any]]:
-    """Adjust roles and tool calls to what the provider accepts."""
-    if provider == "openai":
-        return messages
+    """Keep the fields that every provider accepts.
+
+    Clients send a reply back exactly as they got it. It can hold extras and nulls that only the
+    provider that wrote it accepts.
+    """
     result = []
     for message in messages:
-        if message["role"] == "developer":
-            message = message | {"role": "system"}
-        if provider == "gemini" and message.get("tool_calls"):
-            message = message | {"tool_calls": sign_first(message["tool_calls"])}
-        result.append(message)
+        clean = {k: message[k] for k in MESSAGE_FIELDS if message.get(k) is not None}
+        if provider != "openai" and clean["role"] == "developer":
+            clean["role"] = "system"
+        if calls := message.get("tool_calls"):
+            clean["tool_calls"] = [build_call(call) for call in calls]
+            if provider == "gemini":
+                clean["tool_calls"] = sign_first(clean["tool_calls"])
+        result.append(clean)
     return result
+
+
+def build_call(call: dict[str, Any]) -> dict[str, Any]:
+    """Keep the defined fields of a tool call, and the place where Gemini puts its signature."""
+    function = {
+        "name": call["function"]["name"],
+        "arguments": call["function"].get("arguments") or "{}",
+    }
+    clean = {"id": call["id"], "type": "function", "function": function}
+    if extra := call.get("extra_content"):
+        clean["extra_content"] = extra
+    return clean
 
 
 def sign_first(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
