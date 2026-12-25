@@ -2,6 +2,7 @@
 private/
 *.pdf
 /*.txt
+/docs/*.txt
 
 # secrets
 .env
