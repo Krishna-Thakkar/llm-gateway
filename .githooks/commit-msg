@@ -15,3 +15,8 @@ if printf '%s\n' "$message" | grep -Eq '^[A-Za-z0-9-]+:[[:space:]]'; then
     echo "commit-msg: remove the trailer or prefix before the colon" >&2
     exit 1
 fi
+
+if [ "${#message}" -ge 72 ]; then
+    echo "commit-msg: use fewer than 72 characters, this has ${#message}" >&2
+    exit 1
+fi
