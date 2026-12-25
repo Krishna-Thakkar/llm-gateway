@@ -34,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     publisher = Publisher(sessions, redis, settings.provider_names)
     app.state.settings = settings
     app.state.sessions = sessions
+    app.state.redis = redis
     app.state.publisher = publisher
     publishing = asyncio.create_task(publisher.run(settings.config_republish_seconds))
     yield
@@ -52,7 +53,8 @@ async def on_invalid_input(_: Request, error: ValidationError) -> JSONResponse:
 async def on_redis_error(_: Request, error: RedisError) -> JSONResponse:
     """A change that did not reach Redis is not live yet, so the caller must not think it is."""
     log.error("Redis is unreachable: %s", error)
-    body = error_body("The change is saved but not live yet", "server_error", "not_published")
+    message = "Redis is unreachable, so the change is not live"
+    body = error_body(message, "server_error", "not_published")
     return JSONResponse(body, status_code=503)
 
 
