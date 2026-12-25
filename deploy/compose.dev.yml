@@ -1,0 +1,16 @@
+# Added on top of compose.yml by `make dev`: mock providers instead of real ones, on port 8080.
+services:
+  caddy:
+    ports: !override ["127.0.0.1:8080:80"]
+
+  gateway:
+    environment:
+      MOCK_PROVIDERS_URL: http://mockllm:8000
+    depends_on:
+      mockllm: { condition: service_healthy }
+
+  mockllm:
+    extends: { file: compose.yml, service: control }
+    command: uvicorn tomato.mockllm.app:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment: !reset {}
+    depends_on: !reset []

@@ -1,0 +1,105 @@
+# The whole platform on one server. Only Caddy can be reached from outside.
+name: tomato
+
+x-python-service: &python-service
+  image: tomato
+  # Built by the migrate service.
+  pull_policy: never
+  restart: unless-stopped
+  logging: &logging
+    options: { max-size: 10m, max-file: "3" }
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request as u; u.urlopen("http://127.0.0.1:8000/healthz", timeout=3)
+    interval: 5s
+    timeout: 5s
+    start_period: 30s
+
+x-common-env: &common-env
+  REDIS_URL: redis://redis:6379/0
+  PROVIDERS: ${PROVIDERS:-openai,anthropic,gemini,groq}
+
+x-database-env: &database-env
+  <<: *common-env
+  DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/tomato
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [gateway, control]
+
+  gateway:
+    <<: *python-service
+    command: >
+      uvicorn tomato.gateway.app:app --host 0.0.0.0 --port 8000 --workers ${GATEWAY_WORKERS:-2}
+      --no-access-log --timeout-graceful-shutdown 25
+    stop_grace_period: 30s
+    environment:
+      <<: *common-env
+      # Provider keys are given to this service and to no other.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    depends_on:
+      control: { condition: service_healthy }
+
+  control:
+    <<: *python-service
+    command: >
+      uvicorn tomato.control.app:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      <<: *database-env
+      ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  migrate:
+    image: tomato
+    build: ..
+    command: alembic upgrade head
+    environment: *database-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    image: redis:8.4-alpine
+    restart: unless-stopped
+    logging: *logging
+    # Only keys with an expiry may be evicted, so budgets are never lost to a full memory.
+    command: >
+      redis-server --appendonly yes --appendfsync everysec
+      --maxmemory 1500mb --maxmemory-policy volatile-lru
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, tomato]
+      interval: 2s
+
+volumes:
+  caddy-data:
+  redis-data:
+  postgres-data:

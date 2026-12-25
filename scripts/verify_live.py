@@ -1,0 +1,155 @@
+"""Checks a running deployment from the outside, the way a customer would use it.
+
+Usage: python scripts/verify_live.py https://example.com
+
+It needs the test hooks to be on, because it creates its own teams. With real providers a run costs
+well under one rupee. The exit code is 1 if any check fails.
+"""
+
+import json
+import sys
+import time
+from collections.abc import Callable
+from typing import Any
+
+import httpx2
+import openai
+
+ORDER_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "get_order",
+        "description": "Look up an order by its ID.",
+        "parameters": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string"}},
+            "required": ["order_id"],
+        },
+    },
+}
+QUESTION = {"role": "user", "content": "What is the status of order TOM-1042? Use the tool."}
+GREETING = [{"role": "user", "content": "Reply with one short greeting."}]
+
+
+class Deployment:
+    """The deployment under test, with a team made for this run."""
+
+    def __init__(self, url: str) -> None:
+        """Create a team and find the first model of each provider."""
+        self.url = url.rstrip("/")
+        self.client = self.new_client()
+        self.models: dict[str, str] = {}
+        for model in self.client.models.list():
+            if model.owned_by != "tomato":
+                self.models.setdefault(model.owned_by, model.id)
+
+    def new_client(self, **limits: object) -> openai.OpenAI:
+        """The official SDK, with the key of a new team."""
+        response = httpx2.post(f"{self.url}/api/eval/team", json=limits, timeout=30)
+        response.raise_for_status()
+        key = response.json()["api_key"]
+        return openai.OpenAI(base_url=f"{self.url}/v1", api_key=key, max_retries=0, timeout=70)
+
+
+def check_hooks(live: Deployment) -> str:
+    """The provider list must match the models on offer."""
+    names = httpx2.get(f"{live.url}/api/eval/providers", timeout=30).json()["providers"]
+    assert set(names) == set(live.models), f"{names} against {list(live.models)}"
+    return ", ".join(names)
+
+
+def check_wrong_key(live: Deployment) -> str:
+    """A wrong key gives the SDK's authentication error."""
+    client = openai.OpenAI(base_url=f"{live.url}/v1", api_key="wrong", max_retries=0)
+    try:
+        client.chat.completions.create(model="auto", messages=GREETING)
+    except openai.AuthenticationError as error:
+        return f"401 {error.code}"
+    raise AssertionError("a wrong key was accepted")
+
+
+def check_auto(live: Deployment) -> str:
+    """A model name nobody knows is routed by the team's policy."""
+    completion = live.client.chat.completions.create(model="auto", messages=GREETING)
+    assert completion.choices[0].message.content, "empty answer"
+    return f"answered by {completion.model}"
+
+
+def check_plain(live: Deployment, model: str) -> str:
+    """A whole answer with usage."""
+    raw = live.client.chat.completions.with_raw_response.create(model=model, messages=GREETING)
+    completion = raw.parse()
+    assert completion.model == model, f"answered by {completion.model}"
+    assert completion.choices[0].message.content, "empty answer"
+    assert completion.usage and completion.usage.completion_tokens, "no usage"
+    return f"overhead {raw.headers['x-tomato-overhead-ms']} ms"
+
+
+def check_streaming(live: Deployment, model: str) -> str:
+    """Several parts, then the finish reason, then usage once."""
+    chunks = list(
+        live.client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": "Count from 1 to 30."}],
+            stream=True,
+            stream_options={"include_usage": True},
+        )
+    )
+    text = "".join(c.choices[0].delta.content or "" for c in chunks if c.choices)
+    assert "30" in text or "Mock" in text, f"unexpected answer {text[:50]!r}"
+    assert sum(1 for c in chunks if c.usage) == 1, "usage must come once"
+    assert chunks[-2].choices[0].finish_reason == "stop", "no finish reason"
+    return f"{len(chunks)} chunks"
+
+
+def check_tools(live: Deployment, model: str, streaming: bool) -> str:
+    """A tool call, answered on another provider when there is one."""
+    request = {"model": model, "messages": [QUESTION], "tools": [ORDER_TOOL]}
+    if streaming:
+        with live.client.chat.completions.stream(**request) as events:
+            reply = events.get_final_completion().choices[0]
+    else:
+        reply = live.client.chat.completions.create(**request).choices[0]
+    assert reply.finish_reason == "tool_calls", f"finish reason {reply.finish_reason}"
+    call = reply.message.tool_calls[0]
+    assert json.loads(call.function.arguments) == {"order_id": "TOM-1042"}, call.function.arguments
+    result = {"role": "tool", "tool_call_id": call.id, "content": '{"status": "delivered"}'}
+    names = list(live.models.values())
+    other = names[names.index(model) - 1]
+    messages = [QUESTION, reply.message.to_dict(), result]
+    answer = live.client.chat.completions.create(model=other, messages=messages, tools=[ORDER_TOOL])
+    text = answer.choices[0].message.content or ""
+    assert "delivered" in text.lower(), f"unexpected answer {text[:50]!r}"
+    return f"second turn on {answer.model}"
+
+
+def main() -> int:
+    """Run every check, print a line for each, and return the exit code."""
+    live = Deployment(sys.argv[1])
+    checks: list[tuple[str, Callable[[], str]]] = [
+        ("test hooks", lambda: check_hooks(live)),
+        ("wrong key", lambda: check_wrong_key(live)),
+        ("unknown model name", lambda: check_auto(live)),
+    ]
+    for provider, model in live.models.items():
+        checks += [
+            (f"{provider} plain", lambda m=model: check_plain(live, m)),
+            (f"{provider} streaming", lambda m=model: check_streaming(live, m)),
+            (f"{provider} tool call", lambda m=model: check_tools(live, m, False)),
+            (f"{provider} streamed tool call", lambda m=model: check_tools(live, m, True)),
+        ]
+    failed = 0
+    for name, check in checks:
+        started = time.perf_counter()
+        try:
+            result, detail = "ok  ", check()
+        except (AssertionError, openai.APIError, httpx2.HTTPError) as error:
+            result, detail = "FAIL", str(error) or type(error).__name__
+            failed += 1
+        print(f"{result}  {name:32}{time.perf_counter() - started:6.2f} s  {detail}")
+    print(f"\n{len(checks) - failed} of {len(checks)} checks passed on {live.url}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
