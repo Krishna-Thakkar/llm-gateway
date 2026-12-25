@@ -165,13 +165,15 @@ Each feature lists behaviour, then the checks that prove it works.
 | Some models cannot turn reasoning off | The catalog holds a useful minimum for `max_tokens`. Below it, the model moves to the end of the list |
 | OpenAI rejects `max_tokens` on current models | Send `max_completion_tokens` |
 | OpenAI accepts tools on Chat Completions only with reasoning off | Turn it off when tools are present |
+| OpenAI rejects `temperature` and `top_p` while the model reasons | Leave them out when reasoning is on |
+| Gemini ends a streamed tool call with `stop` instead of `tool_calls` | Correct the finish reason |
 | Claude Haiku 5.5 rejects `temperature`, `top_p` and `top_k` | Leave them out |
 | Groq rejects a JSON schema together with tools | Skip it for that combination |
 | Some prices rise above a prompt size | Cap the model's input at that size in the catalog |
 | Gemini's prompt and completion tokens can add up to less than the total | Treat the difference as reasoning tokens, billed as output |
 | Gemini 3 tool calls carry a thought signature that must be sent back | Pass `extra_content` through unchanged. When the history came from another provider, add the placeholder value from Google's docs |
 | Anthropic splits usage between the first and last stream events | Combine input tokens from the first with output tokens from the last |
-| Not every model supports tools or JSON schema | The model catalog has capability flags, and routing skips models that cannot serve the request |
+| Not every model supports tools, `stop`, JSON mode or JSON schema | The model catalog has capability flags, and routing skips models that cannot serve the request |
 
 **Response headers:** `x-tomato-trace-id`, `x-tomato-provider`, `x-tomato-model`, `x-tomato-cache` (`hit`, `miss`, `bypass`), `x-tomato-fallback`, `x-tomato-overhead-ms`, and the `x-ratelimit-*` set.
 
