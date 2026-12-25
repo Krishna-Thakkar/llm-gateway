@@ -86,7 +86,7 @@ sequenceDiagram
     P-->>G: more tokens
     G-->>C: more tokens, then the last byte
     Note over C,G: the caller is done here
-    G->>R: trip 3: real cost, cache entry, breaker result, trace
+    G->>R: real cost, cache entry, breaker result, trace
     R->>W: trace
 ```
 
@@ -160,11 +160,13 @@ One Lua script makes the admission decision, so 50 parallel requests cannot all 
 1. Drop expired reservations.
 2. Reject if the key has used its requests for the last 60 seconds.
 3. Reject if spent plus reserved has reached the token budget or the ₹ budget.
-4. Reserve the estimate, or whatever is left if that is smaller.
+4. Reserve the estimate, even if less is left.
 
-**Why step 4 reserves the smaller amount.** Rejecting whenever the estimate does not fit would refuse the very first request of a team with a tiny budget. The cost is that the last request admitted may go over the budget by its own estimate error.
+**Why step 3 does not ask whether the estimate fits.** That would refuse the very first request of a team with a tiny budget. The cost is that the last request admitted may go over the budget by what it costs itself. Every request after it is refused, because the reservation counts in full.
 
-After the response, settlement replaces the reservation with the real cost. A reservation expires by itself, so a crashed worker cannot lock a budget.
+After the response, settlement replaces the reservation with the real cost. It first removes the reservation and charges only if it was still there, so a repeated settlement cannot charge twice. A reservation expires by itself, so a crashed worker cannot lock a budget.
+
+**Leaving early is not free.** If the caller closes the connection, the provider has not reported usage yet. The gateway then charges the size of the prompt and of the text that had arrived, at 4 bytes per token.
 
 **Money is an integer.** The unit is the micro-rupee. Prices are stored in USD per million tokens, which gives a simple formula with no hidden conversions:
 
@@ -174,7 +176,7 @@ cost in micro-rupees = tokens × USD per million tokens × INR per USD
 
 Each token type has its own price: input, cached input, cache write and output. The result is rounded up once per attempt. Prices have an `effective_from` date, so a price change does not alter old traces.
 
-**A daily cap for the whole platform** protects the real provider accounts. Gateways read it with the breaker refresh, so it costs no extra round trip and can lag by a second.
+**A daily cap for the whole platform** protects the real provider accounts. Gateways read the total once a second, so checking it costs a request nothing, and it can lag by a second.
 
 ## 7. Semantic cache
 
@@ -334,6 +336,8 @@ erDiagram
 | `rl:{team}:key` | sorted set of request times | After the window |
 | `budget:{team}:2026-12` | hash of tokens and micro-rupees | Never |
 | `resv:{team}` | sorted set of open reservations | Each entry has its own deadline |
+| `platform:2026-12-25` | micro-rupees spent by all teams that day | Never |
+| `test-teams:{ip}` | number of test teams created | After an hour |
 | `cache:{team}:*` | hash with a vector | The team's cache TTL |
 | `breakers` | hash with one field per scope and model | Each field after a quiet period |
 | `breaker-probe:{scope}:{model}` | string | After 30 seconds |
@@ -366,7 +370,7 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | One server with Docker Compose | Simple to run, and the same setup locally and live | A single point of failure |
 | Redis for limits, cache, config and queues | One system to run, and few round trips | One busy core is shared by all of it |
 | Traffic continues when Redis is down | Support stays online | Unmetered spend during the outage |
-| Reserve only what is left of a budget | Small budgets work | The last request can go slightly over |
+| Admit while any budget is left | Small budgets work | The last request can go over by its own cost |
 | Traces can be dropped | Requests are never slowed by tracing | Gaps in traces under extreme load |
 | Settlement after the last byte | Lower latency | A crash at that moment loses one request's cost |
 | Redaction by pattern | Fast and predictable | Redacts some numbers that are not personal data |

@@ -92,7 +92,7 @@ src/tomato/
   gateway/       app, auth, pipeline, stream, usage
     providers/   base, openai_compatible, anthropic, registry
     routing/     policy, breaker, executor
-    limits/      admission (Lua script), settlement
+    limits/      admission and settlement, each with a Lua script
     guardrails/  pii, topics, json_schema
     cache/       embedder, semantic
   control/       app, login, teams, keys, routes, prompts, evals, traces, publisher
@@ -122,14 +122,14 @@ A module is split only when it gets hard to read, not in advance.
 | 3 | Validate the body, fill in the registered prompt if one is named | memory | 0 |
 | 4 | Redact PII in every message | CPU | 0 |
 | 5 | Build an ordered list of candidate models from the route policy | memory | 0 |
-| 6 | Admission: rate limit, token budget, ₹ budget, reserve the estimated cost of the first candidate or what is left of the budget | one Lua script | 1 |
+| 6 | Admission: rate limit, token budget, ₹ budget, reserve the estimated cost of the first candidate | one Lua script | 1 |
 | 7 | Check blocked topics, only for teams that have them | memory, small model if needed | 0 |
 | 8 | Embed the last user message | CPU | 0 |
 | 9 | Look up the semantic cache | Redis vector search | 1 |
 | 10 | Call candidates in order until one sends a first token | provider | 0 |
 | 11 | Stream chunks to the client | memory | 0 |
 | | **The hot path ends when the last byte is sent** | | |
-| 12 | Settle cost, write cache, record breaker result, queue the trace and shadow job | one pipeline | 1 |
+| 12 | Settle cost, write cache, record breaker result, queue the trace and shadow job | Redis, in the background | nobody waits |
 
 A key the worker has not seen before, and the single probe of a half-open breaker, each add one trip.
 
@@ -253,15 +253,17 @@ stateDiagram-v2
 **Budget: reserve, then settle**
 
 1. Estimate the cost from input size and `max_tokens`, or 256 output tokens if it is not set.
-2. In one Lua script, reject if spent + reserved has reached the budget. Otherwise reserve the estimate, or what is left if that is smaller.
-3. After the response, replace the reservation with the real cost from the provider's usage.
+2. In one Lua script, reject if spent + reserved has reached the budget. Otherwise reserve the estimate, even if less is left.
+3. After the response, replace the reservation with the real cost from the provider's usage. This happens once per reservation, so repeating it after a lost reply changes nothing.
 
-Rejecting whenever the estimate does not fit would refuse the first request of a team with a tiny budget. Checking the balance without reserving would let 50 parallel requests all pass on the last rupee. Reservations expire on their own, so a crashed worker cannot lock a team's budget.
+Rejecting whenever the estimate does not fit would refuse the first request of a team with a tiny budget. Checking the balance without reserving would let 50 parallel requests all pass on the last rupee. Reservations expire after 5 minutes, which is longer than any request lasts, so a crashed worker cannot lock a team's budget.
 
 **Money** is stored as whole micro-rupees to avoid rounding drift. Prices are kept in USD for input, cached input, cache writes and output. Each has an `effective_from` date, because providers change prices on fixed dates and old traces must keep their old cost. The USD to INR rate is a setting and is saved on each trace.
 
 **What gets billed**
 - Every attempt that returned usage counts, including the JSON repair call.
+- Failed attempts and requests without an answer cost nothing.
+- A caller who leaves early pays for the prompt and for what had arrived. The gateway estimates it at 4 bytes per token.
 - Cache hits cost nothing and report zero usage.
 - Shadow and eval calls are billed to an internal platform team.
 
@@ -272,6 +274,8 @@ Rejecting whenever the estimate does not fit would refuse the first request of a
 | Over the rate limit | 429 | `rate_limit_exceeded` | `Retry-After` and `x-ratelimit-*` headers |
 | ₹ budget used up | 429 | `budget_exceeded` | Message says the limit, the spend and the reset date. `x-should-retry: false` stops SDK retries |
 | Token budget used up | 429 | `token_budget_exceeded` | Same as above |
+| The rest of a budget is reserved by running requests | 429 | `budget_exceeded` or `token_budget_exceeded` | `Retry-After: 1`, because some of it may become free |
+| Daily cap of the whole platform reached | 503 | `platform_budget_exceeded` | `x-should-retry: false` |
 
 **If Redis is unreachable** the gateway skips limits and budgets, keeps its cap on requests in flight and logs an error. Keeping support online matters more than a few unmetered minutes. A key the worker has never seen gets `503`, because it cannot be checked.
 
@@ -509,6 +513,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `rl:{team}:key` | sorted set | Rate limit window |
 | `budget:{team}:2026-12` | hash | Spent tokens and micro-rupees |
 | `resv:{team}` | sorted set | Open reservations with expiry |
+| `platform:2026-12-25` | number | Micro-rupees spent by all teams on that day |
+| `test-teams:{ip}` | number | Test teams created from an address, for an hour |
 | `cache:{team}:*` | hash with vector | Semantic cache, with TTL |
 | `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
 | `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
@@ -519,7 +525,7 @@ Keys used by one Lua script share the `{team}` hash tag, so they stay on one nod
 ## 7. Security and running costs
 
 - Secrets come from environment variables. `.env.example` lists every variable with a safe value. A pre-commit hook scans for secrets.
-- The public deployment has open test hooks and published demo logins, so spending is limited in layers: a default budget and rate limit on every test team, a limit on how many teams one IP can create, a platform-wide daily ₹ cap, and spending limits set at each provider.
+- The public deployment has open test hooks and published demo logins, so spending is limited in layers: a default budget and rate limit on every test team, a limit on how many teams one IP can create (200 an hour), a platform-wide daily cap (₹200), and spending limits set at each provider.
 - Provider keys exist only in the gateway container. Demo logins cannot see them.
 - Caddy handles HTTPS. Only ports 80, 443 and SSH are open. Postgres and Redis are not exposed.
 

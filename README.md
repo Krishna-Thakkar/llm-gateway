@@ -75,7 +75,32 @@ Every answer carries these headers:
 | `x-tomato-trace-id` | ID of the request |
 | `x-tomato-provider`, `x-tomato-model` | Who answered |
 | `x-tomato-fallback` | `true` if the first choice did not answer |
+| `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests` | Requests per minute for this key, and how many are left |
+| `x-ratelimit-reset-requests` | When the next place becomes free |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
+
+## Limits and budgets
+
+Each key has a limit of requests per minute. Each team can have a monthly budget in rupees and in tokens. Create a team with its own limits like this:
+
+```bash
+curl -X POST localhost:8080/api/eval/team -d '{"rpm": 5, "budget_inr": 10}'
+```
+
+A request over a limit gets a `429` with one of these codes:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `rate_limit_exceeded` | Too many requests in the last 60 seconds | Wait for `Retry-After` |
+| `budget_exceeded`, `token_budget_exceeded` | The budget is used up until next month, or held by requests that are still running | The message says which. `x-should-retry: false` tells the OpenAI SDK not to repeat it |
+
+`GET /v1/usage` shows what the team has used this month:
+
+```bash
+curl localhost:8080/v1/usage -H "Authorization: Bearer $KEY"
+```
+
+All teams together can spend at most `PLATFORM_DAILY_BUDGET_INR` a day, which protects the provider accounts.
 
 ## Run it on a server
 
@@ -99,7 +124,8 @@ make verify URL=https://your-domain
 | Routing policies: cheapest, fastest, best quality | Done. Routes cannot be edited yet, because that needs the admin UI | [policy.py](src/tomato/gateway/routing/policy.py) | [test_policy.py](tests/unit/test_policy.py) |
 | Retries and fallback to another provider | Done | [executor.py](src/tomato/gateway/routing/executor.py) | [test_routing.py](tests/integration/test_routing.py) |
 | Circuit breaker per provider and model | Done | [breaker.py](src/tomato/gateway/routing/breaker.py) | [test_breaker.py](tests/integration/test_breaker.py) |
-| Rate limits and budgets | Not started. Limits are stored but not enforced | | |
+| Rate limits per key, budgets per team | Done. Limits are set when a team is created and cannot be edited yet, because that needs the admin UI | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
+| Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
 | Traces and admin UI | Not started | | |
 | Guardrails and semantic cache | Not started | | |
 | Prompt registry and evals | Not started | | |
