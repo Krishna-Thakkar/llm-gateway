@@ -1,0 +1,381 @@
+# Architecture
+
+How the platform is built and why. `docs/SPEC.md` says what each feature does and how it is checked. This file describes the design. The feature status table in the README says what is finished.
+
+## 1. The system in one picture
+
+```mermaid
+flowchart TB
+    subgraph outside [Callers]
+        apps[Team apps<br/>OpenAI SDK]
+        ui[Admin UI in a browser]
+        mcpc[MCP clients]
+    end
+
+    subgraph server [One server, Docker Compose]
+        caddy[Caddy<br/>HTTPS, static UI files]
+        gw[Gateway<br/>several workers]
+        cp[Control plane]
+        agent[Refund agent]
+        mcp[MCP server]
+        tw[Trace worker]
+        jw[Job worker]
+        redis[(Redis 8)]
+        pg[(Postgres 17)]
+    end
+
+    prov[(OpenAI, Anthropic,<br/>Gemini, Groq)]
+
+    apps & ui & mcpc --> caddy
+    caddy -->|/v1| gw
+    caddy -->|/api| cp
+    caddy -->|/agent| agent
+    caddy -->|/mcp| mcp
+    agent -->|/v1| gw
+    jw -->|/v1| gw
+    mcp -->|read API| cp
+    gw --> prov
+    gw <--> redis
+    cp --> redis
+    cp --> pg
+    redis --> tw --> pg
+    redis --> jw --> pg
+```
+
+The gateway is the **data plane**. It handles every model call, so it must be fast and stay up. The control plane is where people change settings. It can be down for a while without stopping any traffic.
+
+Three rules shape the rest:
+
+1. **The hot path uses memory and Redis only.** The gateway has no Postgres connection.
+2. **The caller never waits for work they do not need.** Final cost, cache writes and traces happen after the last byte.
+3. **The provider can change until the first token, and never after.** The caller has already seen part of an answer by then.
+
+## 2. Where state lives
+
+| State | Lives in | Why there |
+|---|---|---|
+| Teams, keys, routes, prompts, prices | Postgres, copied to Redis, then to gateway memory | Postgres is the record. The copies keep it off the hot path |
+| Rate limit windows, budget totals, open reservations | Redis | All workers must share one count, and it changes on every request |
+| Semantic cache | Redis vector index | Same round trip as other hot state, with expiry built in |
+| Circuit breakers | Redis, copied to gateway memory every second | Workers agree on what is down, and reading it is free |
+| Traces, eval results, feedback | Postgres, by way of a Redis stream | Needed for reports, not for serving requests |
+| Requests in flight | Gateway memory | Lost if the worker dies, and nothing else depends on it |
+
+The gateway holds nothing that another worker cannot rebuild from Redis. That is what makes adding workers or servers safe.
+
+## 3. Request flow
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant G as Gateway
+    participant R as Redis
+    participant P as Provider
+    participant W as Trace worker
+
+    C->>G: POST /v1/chat/completions
+    Note over G: check key, validate, fill prompt,<br/>redact PII, order the candidates
+    G->>R: trip 1: rate limit, budget, reserve
+    R-->>G: admitted
+    Note over G: blocked topics, embed the last message
+    G->>R: trip 2: nearest cached answer
+    R-->>G: miss
+    G->>P: call the first candidate
+    P-->>G: first token
+    G-->>C: status 200, headers, first token
+    P-->>G: more tokens
+    G-->>C: more tokens, then the last byte
+    Note over C,G: the caller is done here
+    G->>R: trip 3: real cost, cache entry, breaker result, trace
+    R->>W: trace
+```
+
+**Nothing is sent to the caller until a provider produces a first token.** Not even the status line. An HTTP status cannot be taken back, so sending it early would remove the option to fall back. It is also why the `x-tomato-provider` header can name the provider that really answered.
+
+**Two round trips before the provider call.** Trip 1 is one Lua script that makes every admission decision together. Trip 2 is the cache search. Two rare cases add one more: a key the worker has not seen before, and claiming the single probe of a half-open breaker.
+
+**Order of the steps.** Admission runs before the CPU work, so a caller over its limit costs almost nothing. PII redaction runs before anything that stores or forwards text.
+
+**Settlement is protected.** It runs in a task that a client disconnect cannot cancel, and a worker that is shutting down waits for its open settlements.
+
+**Overload.** Each worker has a cap on requests in flight. Above it the answer is an immediate `503` with `Retry-After`.
+
+## 4. Providers
+
+The gateway speaks the OpenAI format inside. OpenAI, Groq and Gemini share one adapter, and Anthropic has its own. Streams are handled as plain dicts, because building a model object for every chunk is slow.
+
+Each model has a catalog row that says what it supports, what it costs, and which defaults to send. Differences between providers live in the adapter or the catalog, and never in the routing code.
+
+| Difference | Handling |
+|---|---|
+| Models think by default and spend the caller's `max_tokens` on it | Send the lowest reasoning setting the model allows, unless the caller chose one |
+| Some models cannot turn thinking off, so a very small `max_tokens` gives empty text | The catalog holds a useful minimum per model. Below it, that model moves to the end of the list |
+| OpenAI rejects `max_tokens` on new models, others use it | The adapter renames it |
+| OpenAI allows tools on Chat Completions only with reasoning off | The adapter turns it off when tools are present |
+| Claude Haiku 5.5 rejects `temperature`, `top_p` and `top_k` | The adapter leaves them out |
+| Groq rejects a JSON schema together with tools | Routing skips it for that combination |
+| Gemini leaves `index` out of streamed tool calls, and the OpenAI SDK needs it | The adapter adds it |
+| Gemini and Groq send usage in more than one chunk | Keep the last value and never add them up |
+| Gemini rejects a tool call history without a thought signature | Pass `extra_content` through. When the call came from another provider, add the placeholder value Google documents |
+| Prices jump above a prompt size on some models | The catalog caps the input at the size where the higher price starts |
+
+## 5. Routing and fallback
+
+```mermaid
+flowchart TD
+    start[Ordered candidates] --> pick[Next candidate with a closed breaker]
+    pick --> send[Call the provider]
+    send --> result{Result}
+    result -->|first token| stream[Stream to the caller]
+    result -->|connection error or 5xx| retry{Already retried?}
+    retry -->|no| pause[Wait 100 to 300 ms] --> send
+    retry -->|yes| other
+    result -->|429, timeout, 401, 403| other[Put models from other providers first]
+    result -->|400| bad{Second provider<br/>to say 400?}
+    bad -->|no| other
+    bad -->|yes| return400[Return the first 400]
+    other --> left{Attempts left?}
+    left -->|yes| pick
+    left -->|no| fail[Return 503]
+```
+
+**Policies** only order the list. `cheapest` sorts by expected cost, `fastest` by recent time to first token, `best_quality` by the score in the catalog. Models that cannot serve the request, for example because it has tools, are removed first.
+
+**Other providers go first after a failure.** Several models from one dead provider could otherwise use up all five attempts.
+
+**A 400 gets a second opinion.** Some providers answer 400 when the model itself wrote bad JSON or a bad tool call, which is not the caller's fault. If a second provider also says 400, the request is bad and the caller gets the first answer. A 400 never counts against a breaker.
+
+**Two sets of timeouts.** Streaming calls have a limit on the time to first token and on silence between chunks. Calls that do not stream have one longer limit, because their first byte arrives with the whole answer.
+
+**Circuit breaker.** One per provider and model. It opens after at least 5 failures at a failure rate of 50% or more within 30 seconds, waits 20 seconds, then lets one probe through at a time. A worker applies its own results at once and picks up other workers' results within a second. If every breaker is open, the gateway tries the one closest to reopening.
+
+**Failure injection** goes through the same path, with one difference: its breaker is keyed by team and failed provider, so one team's test cannot affect another team's routing.
+
+**Turning fallback off.** `X-Tomato-No-Fallback: true` limits a request to its first candidate, which can still be retried once. Evals use it, because a fallback would credit the wrong model.
+
+## 6. Limits and budgets
+
+One Lua script makes the admission decision, so 50 parallel requests cannot all read the same balance and pass.
+
+1. Drop expired reservations.
+2. Reject if the key has used its requests for the last 60 seconds.
+3. Reject if spent plus reserved has reached the token budget or the ₹ budget.
+4. Reserve the estimate, or whatever is left if that is smaller.
+
+**Why step 4 reserves the smaller amount.** Rejecting whenever the estimate does not fit would refuse the very first request of a team with a tiny budget. The cost is that the last request admitted may go over the budget by its own estimate error.
+
+After the response, settlement replaces the reservation with the real cost. A reservation expires by itself, so a crashed worker cannot lock a budget.
+
+**Money is an integer.** The unit is the micro-rupee. Prices are stored in USD per million tokens, which gives a simple formula with no hidden conversions:
+
+```
+cost in micro-rupees = tokens × USD per million tokens × INR per USD
+```
+
+Each token type has its own price: input, cached input, cache write and output. The result is rounded up once per attempt. Prices have an `effective_from` date, so a price change does not alter old traces.
+
+**A daily cap for the whole platform** protects the real provider accounts. Gateways read it with the breaker refresh, so it costs no extra round trip and can lag by a second.
+
+## 7. Semantic cache
+
+A cached answer is served only when all three checks pass:
+
+1. **Same scope.** A hash of the whole request except the last user message and the stream flags. Hashing everything means a field added later cannot be forgotten.
+2. **Similar message.** Cosine similarity at or above the team's threshold.
+3. **Same critical details.** Numbers, dates, IDs, currencies, names, quoted text and negation words are equal.
+
+The third check exists because similarity cannot see it. "Refund within 7 days" and "refund within 30 days" look almost the same to an embedding model.
+
+The embedding model is a static lookup table that runs on the CPU. It loads as a memory-mapped file, so the workers on a server share one copy.
+
+The index is flat, which means every search is exact. It filters on the team first, so it only compares entries from that team. An approximate index starts to pay off at a much larger number of entries.
+
+## 8. Guardrails
+
+| Guardrail | Runs | Design |
+|---|---|---|
+| PII redaction | Before every other step that reads text | Patterns, over every role, tool arguments, tool results and prompt variables. Arguments are parsed first, so the JSON stays valid |
+| Blocked topics | After admission, only for teams that have topics | The topic name blocks at once. Otherwise a small model answers yes or no through the normal routing code, so it has fallback too |
+| JSON schema | On the response | The gateway validates the output itself. One repair attempt, then a clear error |
+
+PII never comes back out. The placeholder stays in the response, so there is no mapping table to leak.
+
+A schema request is called upstream without streaming, even if the caller asked for a stream. The answer has to be complete before it can be checked.
+
+If the topic model fails or takes over 2 seconds, the request goes ahead and the trace is flagged. Blocking all traffic because a helper model is slow would be worse.
+
+## 9. Control plane
+
+FastAPI over Postgres. It serves the admin UI, and it is the only service that changes settings.
+
+**Publishing.** A change is written to Postgres, then the affected config is written to Redis, then a message tells the gateways to reload it. The call returns only after the Redis write, so a new key works on its first request. The control plane also rewrites all config every 30 seconds, which repairs an empty Redis or a lost message without anyone noticing.
+
+**Prompts.** Versions never change once saved. A `production` label points to one version. Promoting moves the label, and rolling back moves it to an older version.
+
+**Evals.** The job worker sends each item through the gateway with the cache and fallback off. Every result has a unique key of run, item, version and model, so a restarted worker continues where it stopped.
+
+## 10. Traces
+
+```
+gateway → queue in memory → Redis stream → trace worker → Postgres
+```
+
+Each arrow protects the step before it:
+
+- The memory queue means a slow Redis cannot slow a request. If it fills up, traces are dropped and counted.
+- The stream means Postgres can be down without losing traces. It has a maximum length, so it cannot fill Redis.
+- The worker inserts in batches and acknowledges after the commit. The trace ID is the primary key, so a repeated delivery does nothing.
+
+Budgets do not depend on traces. They are settled separately, so a dropped trace never changes what a team has spent.
+
+## 11. Agent and MCP server
+
+**The refund agent** is an ordinary client. It uses the OpenAI SDK, has its own team, key and budget, and reaches models only through the gateway. The rules for paying a refund are in code, inside the `issue_refund` tool, so no message can talk the model into breaking them. Order IDs look like `TOM-1042`, because a plain 10 or 12 digit number would be redacted as a phone or Aadhaar number.
+
+**The MCP server** is read-only and calls the control plane's API. It has no database access.
+
+## 12. Data model
+
+```mermaid
+erDiagram
+    teams ||--o{ api_keys : has
+    teams ||--o{ routes : has
+    teams ||--o{ traces : produces
+    models ||--o{ model_prices : "priced by"
+    prompts ||--o{ prompt_versions : has
+    datasets ||--o{ dataset_items : has
+    datasets ||--o{ eval_runs : "used by"
+    eval_runs ||--o{ eval_results : has
+    dataset_items ||--o{ eval_results : "scored in"
+    traces ||--o{ feedback : receives
+    traces ||--o| shadow_results : "compared in"
+
+    teams {
+        uuid id PK
+        text name
+        bigint monthly_token_budget
+        bigint monthly_budget_micro_inr
+        text[] blocked_topics
+        jsonb cache_settings
+        uuid default_route_id FK
+    }
+    api_keys {
+        uuid id PK
+        uuid team_id FK
+        text key_hash UK
+        text prefix
+        int rpm
+        timestamptz revoked_at
+    }
+    models {
+        uuid id PK
+        text provider
+        text name
+        jsonb capabilities
+        jsonb request_defaults
+        int max_input_tokens
+        int min_output_tokens
+        int quality_score
+        int default_ttft_ms
+        bool enabled
+    }
+    model_prices {
+        uuid model_id FK
+        date effective_from
+        numeric input_usd
+        numeric cached_input_usd
+        numeric cache_write_usd
+        numeric output_usd
+    }
+    routes {
+        uuid id PK
+        uuid team_id FK
+        text name
+        text policy
+        jsonb candidates
+        jsonb ab_config
+        jsonb shadow_config
+    }
+    prompt_versions {
+        uuid id PK
+        uuid prompt_id FK
+        int version
+        jsonb messages
+        text[] variables
+    }
+    traces {
+        text id PK
+        uuid team_id FK
+        timestamptz created_at
+        text provider
+        text model
+        jsonb attempts
+        bigint cost_micro_inr
+        int overhead_ms
+        text cache_result
+        text session_id
+    }
+    eval_results {
+        uuid run_id FK
+        uuid item_id FK
+        uuid prompt_version_id FK
+        uuid model_id FK
+        numeric score
+        int latency_ms
+        bigint cost_micro_inr
+    }
+```
+
+**Redis keys**
+
+| Key | Type | Expires |
+|---|---|---|
+| `cfg:catalog`, `cfg:team:{id}`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Never |
+| `rl:{team}:key` | sorted set of request times | After the window |
+| `budget:{team}:2026-12` | hash of tokens and micro-rupees | Never |
+| `resv:{team}` | sorted set of open reservations | Each entry has its own deadline |
+| `cache:{team}:*` | hash with a vector | The team's cache TTL |
+| `breaker:{scope}:{model}` | hash | After a quiet period |
+| `stream:traces`, `stream:jobs` | stream | Capped by length |
+
+The `{team}` part is a hash tag. It keeps the keys used by one Lua script on the same node if Redis becomes a cluster.
+
+Redis writes an append-only file every second, so a restart loses at most about a second of spend. It may evict only keys that expire, so budgets are never evicted.
+
+## 13. When something fails
+
+| Failure | What callers see | What repairs it |
+|---|---|---|
+| A provider is down | An answer from another provider | The breaker closes after two good probes |
+| All providers are down | `503` with the reason | Same |
+| Postgres is down | Nothing. Settings cannot be edited, and traces wait in the stream | The worker catches up |
+| Redis is down | Known keys keep working without limits, budgets or cache. An unknown key gets `503`, because the gateway cannot tell whether it is valid | Config is rewritten within 30 seconds |
+| A gateway worker dies | Its open streams break. New requests go to other workers | Restart. Its reservations expire |
+| The control plane is down | Nothing for API callers. The admin UI does not load data | Restart |
+| A worker process is down | Late traces or late eval results | It continues from the last acknowledged message |
+| Too much traffic | Some requests get an immediate `503` | More workers or servers |
+| The caller disconnects | Nothing | The upstream call is cancelled, and usage is estimated and marked as such |
+| The server dies | Everything is down | Restart the server. This is the main weakness of the design |
+
+## 14. Trade-offs
+
+| Decision | Gain | Cost |
+|---|---|---|
+| Python instead of Go | One language for all services | More CPU per stream, so more workers for the same load |
+| One server with Docker Compose | Simple to run, and the same setup locally and live | A single point of failure |
+| Redis for limits, cache, config and queues | One system to run, and few round trips | One busy core is shared by all of it |
+| Traffic continues when Redis is down | Support stays online | Unmetered spend during the outage |
+| Reserve only what is left of a budget | Small budgets work | The last request can go slightly over |
+| Traces can be dropped | Requests are never slowed by tracing | Gaps in traces under extreme load |
+| Settlement after the last byte | Lower latency | A crash at that moment loses one request's cost |
+| Redaction by pattern | Fast and predictable | Redacts some numbers that are not personal data |
+| Schema answers are not streamed live | The caller never sees invalid JSON | A slower first token for those requests |
+
+## 15. Scaling up
+
+The order in which limits are expected to appear is in section 9 of the spec. Those are predictions until the load tests confirm or correct them.
+
+1. **A bigger server and more gateway workers.** No code changes.
+2. **Several gateway servers behind a load balancer**, with Redis and Postgres on their own machines. This removes the single point of failure for the gateway. No code changes, because the gateway holds no state.
+3. **Separate Redis for the cache**, so that vector search does not slow admission.
+4. **A Redis cluster split by team, and ClickHouse for traces.**

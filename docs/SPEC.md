@@ -2,7 +2,7 @@
 
 An internal LLM gateway for Tomato's 40 product teams. Teams call one OpenAI-compatible API. The platform handles providers, fallbacks, budgets, caching, guardrails, prompts, evals and tracing behind it.
 
-**Status:** draft for design review. `ARCHITECTURE.md` is written from this document once the design is approved.
+`ARCHITECTURE.md` describes how this is built and why.
 
 ## 1. Problem and goals
 
@@ -122,7 +122,7 @@ A module is split only when it gets hard to read, not in advance.
 | 3 | Validate the body, fill in the registered prompt if one is named | memory | 0 |
 | 4 | Redact PII in every message | CPU | 0 |
 | 5 | Build an ordered list of candidate models from the route policy | memory | 0 |
-| 6 | Admission: rate limit, token budget, ₹ budget, reserve the estimated cost of the first candidate | one Lua script | 1 |
+| 6 | Admission: rate limit, token budget, ₹ budget, reserve the estimated cost of the first candidate or what is left of the budget | one Lua script | 1 |
 | 7 | Check blocked topics, only for teams that have them | memory, small model if needed | 0 |
 | 8 | Embed the last user message | CPU | 0 |
 | 9 | Look up the semantic cache | Redis vector search | 1 |
@@ -130,6 +130,8 @@ A module is split only when it gets hard to read, not in advance.
 | 11 | Stream chunks to the client | memory | 0 |
 | | **The hot path ends when the last byte is sent** | | |
 | 12 | Settle cost, write cache, record breaker result, queue the trace and shadow job | one pipeline | 1 |
+
+A key the worker has not seen before, and the single probe of a half-open breaker, each add one trip.
 
 Admission runs early so that a client over its limit cannot use up CPU or trigger model calls. A blocked request or cache hit releases its reservation in step 12.
 
@@ -157,7 +159,15 @@ Each feature lists behaviour, then the checks that prove it works.
 | Difference | Handling |
 |---|---|
 | OpenAI and Groq send stream usage only when asked | Always set `stream_options.include_usage` upstream. Forward the usage chunk only if the client asked for it |
-| Gemini repeats running usage in every stream chunk | Keep the last value and never add them up |
+| Gemini repeats running usage in every stream chunk, and Groq sends it twice | Keep the last value and never add them up |
+| Gemini leaves `index` out of streamed tool calls, which the OpenAI SDK needs | Add it |
+| Models reason by default and spend `max_tokens` on it, which can leave the answer empty | Send the lowest reasoning setting each model allows, unless the caller sets one |
+| Some models cannot turn reasoning off | The catalog holds a useful minimum for `max_tokens`. Below it, the model moves to the end of the list |
+| OpenAI rejects `max_tokens` on current models | Send `max_completion_tokens` |
+| OpenAI accepts tools on Chat Completions only with reasoning off | Turn it off when tools are present |
+| Claude Haiku 5.5 rejects `temperature`, `top_p` and `top_k` | Leave them out |
+| Groq rejects a JSON schema together with tools | Skip it for that combination |
+| Some prices rise above a prompt size | Cap the model's input at that size in the catalog |
 | Gemini's prompt and completion tokens can add up to less than the total | Treat the difference as reasoning tokens, billed as output |
 | Gemini 3 tool calls carry a thought signature that must be sent back | Pass `extra_content` through unchanged. When the history came from another provider, add the placeholder value from Google's docs |
 | Anthropic splits usage between the first and last stream events | Combine input tokens from the first with output tokens from the last |
@@ -192,10 +202,14 @@ Each feature lists behaviour, then the checks that prove it works.
 | 429 | Wait only if `Retry-After` is under 1 second, otherwise move on |
 | No first token in time, or a timeout | Move on immediately |
 | 401 or 403 from a provider | Move on, open the breaker, log an error. It means our own key is broken |
-| 400 | Return it to the caller. Another provider will not fix a bad request |
+| 400 | Try one other provider, because some return 400 when the model itself wrote bad JSON or a bad tool call. If that provider also returns 400, return the first one. A 400 never counts against a breaker |
 | Failure after the first token | Send an error event and close the stream |
 
-Limits: 2 s to connect, 15 s to first token, 20 s between chunks, 120 s in total, and 5 attempts per request. All are settings.
+After a failure, candidates from other providers are tried before more models from the same one. Otherwise one dead provider could use up every attempt.
+
+Limits: 2 s to connect, 15 s to first token, 35 s between chunks, 120 s in total, and 5 attempts per request. A call that does not stream has 60 s to answer, because its first byte arrives with the whole response. All are settings.
+
+**Turning fallback off.** `X-Tomato-No-Fallback: true` limits a request to its first candidate, which can still be retried once.
 
 **Circuit breaker**, one per provider and model:
 
@@ -208,15 +222,15 @@ stateDiagram-v2
     HalfOpen --> Open: a probe fails, cooldown doubles up to 2 min
 ```
 
-- State lives in Redis so all workers agree. Each worker reads a local copy, updated by pub/sub and a 1 second refresh, so the check costs no round trip.
-- Only one probe runs at a time while half-open.
+- State lives in Redis so all workers agree. Each worker reads a local copy that refreshes every second, so the check costs no round trip.
+- Only one probe runs at a time while half-open. Claiming it takes one extra round trip.
 - If every breaker is open, the gateway tries the one closest to reopening instead of failing outright.
 
 **Failure injection.** The header `X-Tomato-Chaos: fail-provider=<name>` makes the gateway treat that provider as failing for that request.
 
 - It goes through the normal failure path, including retries and trace records.
 - It bypasses the cache, otherwise a cache hit would hide the fallback.
-- Its failures count in a separate breaker for that team's chaos traffic. Repeated chaos requests show the breaker opening, and nobody else's traffic is affected.
+- Its failures count in a separate breaker for that team and failed provider. Repeated chaos requests show the breaker opening, and nobody else's traffic is affected.
 - It works only when `ENABLE_TEST_HOOKS` is on.
 
 **Checks**
@@ -235,12 +249,12 @@ stateDiagram-v2
 **Budget: reserve, then settle**
 
 1. Estimate the cost from input size and `max_tokens`, or 256 output tokens if it is not set.
-2. In one Lua script, reject if spent + reserved + estimate is over budget. Otherwise add the reservation.
+2. In one Lua script, reject if spent + reserved has reached the budget. Otherwise reserve the estimate, or what is left if that is smaller.
 3. After the response, replace the reservation with the real cost from the provider's usage.
 
-Checking the balance without reserving would let 50 parallel requests all pass on the last rupee. Reservations expire on their own, so a crashed worker cannot lock a team's budget.
+Rejecting whenever the estimate does not fit would refuse the first request of a team with a tiny budget. Checking the balance without reserving would let 50 parallel requests all pass on the last rupee. Reservations expire on their own, so a crashed worker cannot lock a team's budget.
 
-**Money** is stored as whole micro-rupees to avoid rounding drift. Prices are kept in USD with an `effective_from` date, because providers change prices on fixed dates and old traces must keep their old cost. The USD to INR rate is a setting and is saved on each trace.
+**Money** is stored as whole micro-rupees to avoid rounding drift. Prices are kept in USD for input, cached input, cache writes and output. Each has an `effective_from` date, because providers change prices on fixed dates and old traces must keep their old cost. The USD to INR rate is a setting and is saved on each trace.
 
 **What gets billed**
 - Every attempt that returned usage counts, including the JSON repair call.
@@ -255,7 +269,7 @@ Checking the balance without reserving would let 50 parallel requests all pass o
 | ₹ budget used up | 429 | `budget_exceeded` | Message says the limit, the spend and the reset date. `x-should-retry: false` stops SDK retries |
 | Token budget used up | 429 | `token_budget_exceeded` | Same as above |
 
-**If Redis is unreachable** the gateway falls back to an in-process rate limit, skips budget checks and logs an error. Keeping support online matters more than a few unmetered minutes.
+**If Redis is unreachable** the gateway skips limits and budgets, keeps its cap on requests in flight and logs an error. Keeping support online matters more than a few unmetered minutes. A key the worker has never seen gets `503`, because it cannot be checked.
 
 **Checks**
 - With a limit of 5 per minute, 20 parallel requests give exactly 5 successes and 15 clear 429s.
@@ -269,7 +283,7 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 
 **A hit needs all of these:**
 
-1. **Same scope, matched exactly.** A hash of team, route or model, system prompt, earlier messages, prompt version, response format and sampling settings.
+1. **Same scope, matched exactly.** A hash of the team and the whole request except the last user message and the stream flags. Hashing everything means a field added later cannot be forgotten.
 2. **Similar last message.** Cosine similarity at or above the team's threshold.
 3. **Same critical details.** Numbers, dates, IDs, currencies, names, quoted text and negation words must match, and the two messages must not contain opposite words such as enable and disable. "Refund within 7 days" and "refund within 30 days" are close in meaning and need different answers.
 
@@ -315,16 +329,16 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 - Names and addresses that follow phrases like "मेरा नाम" and "मेरा पता" are redacted.
 
 **Blocked topics.** Each team has a list of topics.
-- **First, keywords.** When a topic is saved, the control plane creates a list of related words once, using a small model. If that call fails, the topic name alone is used. A match blocks at once.
+- **First, the topic name.** If the message contains it, the request is blocked at once. Lists of related words are not used, because they would block harmless questions on nearby subjects.
 - **Then, a small fast model** answers whether the message is about any of the topics. This catches indirect questions such as "whom should I support in the polls?". Embeddings were tested for this and rejected, because blocked and allowed questions had overlapping scores.
-- Only teams with blocked topics pay for the model check. Its answer is cached by message hash, its time counts as provider time, and its cost goes to the platform team.
-- If the model check fails or takes over 2 seconds, the request continues on the keyword result and the trace is flagged.
+- Only teams with blocked topics wait for the model check. It uses the normal routing code, so it has fallback. Its answer is cached in memory by message hash, its time counts as provider time, and its cost goes to the platform team.
+- If the model check fails or takes over 2 seconds, the request continues and the trace is flagged.
 - A blocked request returns `400` with code `blocked_topic`, and the main model is never called.
 
 **JSON schema output**
 - When `response_format` is `json_schema`, the gateway validates the output itself, whatever the provider claims.
 - If it is invalid, the gateway retries once with the output and the validation errors. If that fails too, it returns `502` with code `schema_validation_failed`.
-- With streaming, the response is held until it is valid and then sent as a stream. The caller gets correct JSON and loses early tokens.
+- The provider is called without streaming, because the whole answer is needed before it can be checked. If the caller asked for a stream, the valid answer is then sent as one. The caller gets correct JSON and loses early tokens.
 
 **Checks**
 - The mock provider records what it receives, and tests assert no raw PII reaches it in any role.
@@ -344,7 +358,7 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 - A dataset is a list of items with variables and an expected answer.
 - A run compares prompt versions across models. The default is 2 versions × 2 models.
 - Scorers: exact match, contains, JSON field match, and a model as judge.
-- Runs go through the gateway with the **cache off and fallback off**. A cached answer would fake the latency, and a fallback would credit the wrong model.
+- Runs go through the gateway with the **cache off and fallback off**, using the headers from sections 4.2 and 4.4. A cached answer would fake the latency, and a fallback would credit the wrong model.
 - Each result is saved with a unique key, so a restarted worker skips finished items.
 - The report shows accuracy, p50 and p95 latency and ₹ cost for each combination, the items where versions disagree, and a promote button.
 
@@ -388,6 +402,7 @@ A support agent that settles refund requests against a mock orders database. It 
 
 - **Code enforces the rules, not the model.** `issue_refund` checks that the order exists, the amount is within what was paid, the order is not already refunded and the amount is under the auto-approve limit.
 - Refunds are idempotent per order, so a repeated tool call cannot pay twice.
+- Order IDs look like `TOM-1042`. A plain 10 or 12 digit number would be redacted as a phone or Aadhaar number.
 - The loop stops after 6 steps and escalates.
 - Every call in a conversation shares a session ID, so the UI shows the run as one timeline with links to its traces.
 
@@ -459,7 +474,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 - `POST /api/eval/team` takes optional `rpm`, `budget_inr` and `blocked_topics`, creates a team with one key and returns `{"api_key": "..."}`. An empty or missing body works.
 - `GET /api/eval/providers` returns `{"providers": ["openai", ...]}`, the names the chaos header accepts.
 
-**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup, so an empty Redis repairs itself. Keys are live before the create call returns.
+**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Keys are live before the create call returns.
 
 ## 6. Data model
 
@@ -468,8 +483,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `users` | email, password_hash, role |
 | `teams` | name, monthly_token_budget, monthly_budget_micro_inr, blocked_topics, cache settings, default_route_id |
 | `api_keys` | team_id, key_hash, prefix, rpm, revoked_at |
-| `models` | provider, name, capabilities, context_window, quality_score, default_ttft_ms, enabled |
-| `model_prices` | model_id, effective_from, input, cached_input and output USD per million |
+| `models` | provider, name, capabilities, request_defaults, max_input_tokens, min_output_tokens, quality_score, default_ttft_ms, enabled |
+| `model_prices` | model_id, effective_from, input, cached_input, cache_write and output USD per million |
 | `routes` | team_id, name, policy, candidates, ab_config, shadow_config |
 | `prompts` | name, production_version |
 | `prompt_versions` | prompt_id, version, messages, variables, created_by |
@@ -480,13 +495,13 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `feedback` | trace_id, score, comment |
 | `shop.orders`, `shop.refunds` | agent demo data in a separate schema |
 
-`traces` is indexed on `created_at` and on `(team_id, created_at)`. Rows older than 45 days are deleted daily.
+`traces` is indexed on `created_at` and on `(team_id, created_at)`. Old rows are not deleted yet.
 
 **Redis keys**
 
 | Key | Type | Purpose |
 |---|---|---|
-| `cfg:team:{id}`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Config copy |
+| `cfg:catalog`, `cfg:team:{id}`, `cfg:key:{hash}`, `cfg:prompt:{name}` | string | Config copy |
 | `rl:{team}:key` | sorted set | Rate limit window |
 | `budget:{team}:2026-12` | hash | Spent tokens and micro-rupees |
 | `resv:{team}` | sorted set | Open reservations with expiry |
@@ -494,13 +509,12 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `breaker:{scope}:{model}` | hash | Breaker counts and state |
 | `stream:traces`, `stream:jobs` | stream | Work for the workers |
 
-Keys used by one Lua script share the `{team}` hash tag, so they stay on one node if Redis becomes a cluster. The eviction policy only removes keys that have a TTL, so budgets are never evicted.
+Keys used by one Lua script share the `{team}` hash tag, so they stay on one node if Redis becomes a cluster. The eviction policy only removes keys that have a TTL, so budgets are never evicted. The append-only file is on, so budgets survive a restart.
 
 ## 7. Security and running costs
 
 - Secrets come from environment variables. `.env.example` lists every variable with a safe value. A pre-commit hook scans for secrets.
 - The public deployment has open test hooks and published demo logins, so spending is limited in layers: a default budget and rate limit on every test team, a limit on how many teams one IP can create, a platform-wide daily ₹ cap, and spending limits set at each provider.
-- Teams created through the test hook expire after 7 days.
 - Provider keys exist only in the gateway container. Demo logins cannot see them.
 - Caddy handles HTTPS. Only ports 80, 443 and SSH are open. Postgres and Redis are not exposed.
 
@@ -557,7 +571,7 @@ These are predictions. The step-up load test confirms or corrects them, and the 
 
 ## 10. Deployment
 
-- One server running Docker Compose: 2 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 600 MB for the embedding tokenizer.
+- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 600 MB for the embedding tokenizer.
 - Caddy gets certificates automatically and does not buffer streams.
 - `deploy/deploy.sh` pulls, builds, runs migrations and restarts. Containers have health checks, restart on failure and rotate their logs.
 - `scripts/seed.py` creates demo teams, prompts, datasets and orders, then sends real requests through the gateway. Dashboard data is never inserted by hand.
