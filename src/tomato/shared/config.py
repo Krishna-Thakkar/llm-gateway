@@ -1,0 +1,98 @@
+"""The config that the control plane publishes to Redis and the gateway reads."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+Policy = Literal["cheapest", "fastest", "best_quality"]
+
+CATALOG_KEY = "cfg:catalog"
+CHANGED_CHANNEL = "cfg:changed"
+
+
+def team_key(team_id: str) -> str:
+    """Redis key of a team's config."""
+    return f"cfg:team:{team_id}"
+
+
+def api_key_key(key_hash: str) -> str:
+    """Redis key of an API key's config."""
+    return f"cfg:key:{key_hash}"
+
+
+class Price(BaseModel):
+    """USD per million tokens from a given date onwards."""
+
+    effective_from: date
+    input: Decimal
+    cached_input: Decimal
+    cache_write: Decimal
+    output: Decimal
+
+
+class Capabilities(BaseModel):
+    """What a model can do through the API that the gateway uses."""
+
+    tools: bool = True
+    # False when the provider refuses to be told that a tool must be called.
+    forced_tools: bool = True
+    json_schema: bool = True
+    # The older mode that promises valid JSON but no particular shape.
+    json_object: bool = True
+    json_with_tools: bool = True
+    stop: bool = True
+
+
+class Model(BaseModel):
+    """One model in the catalog."""
+
+    name: str
+    provider: str
+    capabilities: Capabilities = Capabilities()
+    # Sent with every request unless the caller sets the same field.
+    request_defaults: dict[str, Any] = {}
+    # Values of reasoning_effort the model accepts. Others are replaced by the default.
+    reasoning_efforts: list[str] = []
+    # The size at which a higher price starts, or the context window if there is one price.
+    max_input_tokens: int
+    # Below this, reasoning can use up max_tokens and leave the answer empty.
+    min_output_tokens: int = 1
+    quality_score: int
+    default_ttft_ms: int
+    prices: list[Price] = []
+
+
+class Catalog(BaseModel):
+    """Every enabled model, by name."""
+
+    models: dict[str, Model] = {}
+
+
+class Route(BaseModel):
+    """A named way to choose a model. No candidates means every model in the catalog."""
+
+    name: str
+    policy: Policy = "cheapest"
+    candidates: list[str] = []
+
+
+class TeamConfig(BaseModel):
+    """Everything the gateway needs to know about a team."""
+
+    id: str
+    name: str
+    monthly_token_budget: int | None = None
+    monthly_budget_micro_inr: int | None = None
+    blocked_topics: list[str] = []
+    default_route: str
+    routes: dict[str, Route] = Field(default_factory=dict)
+
+
+class KeyConfig(BaseModel):
+    """Everything the gateway needs to know about an API key."""
+
+    id: str
+    team_id: str
+    rpm: int

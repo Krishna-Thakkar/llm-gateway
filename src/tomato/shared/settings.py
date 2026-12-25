@@ -1,0 +1,55 @@
+"""Settings for every service, read from environment variables."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Provider = Literal["openai", "anthropic", "gemini", "groq"]
+
+
+class Settings(BaseSettings):
+    """All settings with their defaults. A service uses only the ones it needs."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    redis_url: str = "redis://localhost:6380/0"
+    redis_timeout_seconds: float = 0.5
+    database_url: str = "postgresql+asyncpg://tomato:tomato@localhost:5433/tomato"
+
+    # Providers in use, separated by commas. The gateway and the control plane must agree on it.
+    providers: str = "openai,anthropic,gemini,groq"
+    openai_api_key: SecretStr = SecretStr("")
+    anthropic_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+    # When set, every provider call goes to the mock service at this address.
+    mock_providers_url: str = ""
+
+    connect_timeout_seconds: float = 2
+    first_token_timeout_seconds: float = 15
+    chunk_timeout_seconds: float = 35
+    response_timeout_seconds: float = 60
+    total_timeout_seconds: float = 120
+
+    max_requests_in_flight: int = 300
+    max_body_bytes: int = 4_000_000
+    default_max_output_tokens: int = 4096
+    config_refresh_seconds: float = 5
+
+    config_republish_seconds: float = 30
+    enable_test_hooks: bool = False
+    test_team_rpm: int = 600
+    test_team_budget_inr: int = 50
+
+    @property
+    def provider_names(self) -> list[str]:
+        """The providers in use, in the order they were listed."""
+        return [name.strip() for name in self.providers.split(",") if name.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Read the environment once per process."""
+    return Settings()
