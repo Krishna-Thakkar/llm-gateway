@@ -44,7 +44,7 @@ flowchart LR
     cp --> pg[(Postgres)]
     cp -->|publishes config| redis
     redis --> tw[Trace worker] --> pg
-    redis --> jw[Job worker<br/>evals and shadow] --> pg
+    pg <--> jw[Job worker<br/>evals]
     jw -->|/v1| gw
 ```
 
@@ -55,7 +55,7 @@ flowchart LR
 | **gateway** | Serves `/v1/*`. Auth, limits, guardrails, cache, routing, streaming | Redis, providers | Stateless, so another replica takes over |
 | **control** | Serves `/api/*`. Teams, keys, budgets, routes, prompts, datasets, trace queries, login | Postgres, Redis | No config edits, but traffic keeps flowing |
 | **trace-worker** | Moves traces from the Redis stream to Postgres in batches | Redis, Postgres | Traces wait in the stream and are saved later |
-| **job-worker** | Runs evals and shadow calls in the background | Redis, Postgres, gateway | Jobs resume from the last finished item |
+| **job-worker** | Runs evals in the background | Redis, Postgres, gateway | Runs continue with the answers that are missing |
 | **agent** | Refund agent with tools over a mock orders database | gateway, Postgres | Only the demo app is affected |
 | **mcp** | Read-only tools that answer questions about spend and health | control | Only MCP clients are affected |
 | **web** | React admin UI, built to static files | control | Served by Caddy, no Node process at runtime |
@@ -266,7 +266,7 @@ Rejecting whenever the estimate does not fit would refuse the first request of a
 - Failed attempts and requests without an answer cost nothing.
 - A caller who leaves early pays for the prompt and for what had arrived. The gateway estimates it at 4 bytes per token.
 - Cache hits cost nothing and report zero usage.
-- Shadow and eval calls are billed to an internal platform team.
+- Eval calls are billed to an internal team named Evals, with a budget of its own. Shadow calls are billed to the internal platform team.
 
 **Errors**
 
@@ -369,15 +369,27 @@ No wrong hit in 76 pairs is not proof that there will never be one. It means the
 - A prompt has a name and numbered versions. Versions never change once saved.
 - Variables use `{{name}}` with plain substitution. A missing variable returns a `400` that names it.
 - A `production` label points to one version. Promoting or rolling back moves the label and reaches the gateway in about a second, with no deploy.
-- Callers use `"prompt": {"name": "refund-decision", "version": "production", "variables": {...}}` in the request body. The trace records the version used.
+- Prompts belong to the platform and not to a team. Every team can use every prompt.
+- Callers use `"prompt": {"name": "refund-decision", "version": "production", "variables": {...}}` in the request body. `version` is a number or `production`, which is also the default. Messages of the request are optional then, and come after those of the prompt.
+- The trace and the `x-tomato-prompt` header name the version used, such as `refund-decision/2`.
+- Variables are redacted like any other text. Variables that the prompt does not use are ignored.
+
+| Case | Status | `code` |
+|---|---|---|
+| A variable is missing | 400 | `missing_variable` |
+| No version is in production yet | 400 | `prompt_not_promoted` |
+| Unknown name or version | 404 | `prompt_not_found` |
+| A prompt that this worker has not seen, while Redis is down | 503 | `prompt_unavailable` |
 
 **Evals**
-- A dataset is a list of items with variables and an expected answer.
-- A run compares prompt versions across models. The default is 2 versions × 2 models.
+- A dataset is a list of items with variables and an expected answer, and one scorer. It never changes, so old runs stay comparable.
+- A run compares prompt versions across models, up to 4 of each. The default is the 2 newest versions.
 - Scorers: exact match, contains, JSON field match, and a model as judge.
+- An unfinished run in Postgres is the job. There is no queue, because a message and a row could disagree about what is left to do.
 - Runs go through the gateway with the **cache off and fallback off**, using the headers from sections 4.2 and 4.4. A cached answer would fake the latency, and a fallback would credit the wrong model.
 - Each result is saved with a unique key, so a restarted worker skips finished items.
-- The report shows accuracy, p50 and p95 latency and ₹ cost for each combination, the items where versions disagree, and a promote button.
+- A `429`, `502` or `503` is tried again with growing pauses, because a rate limit says nothing about a prompt. An item without an answer counts as wrong, and the report shows how many there are.
+- The report shows accuracy, p50 and p95 latency and ₹ cost for each combination, the items where versions disagree, and a promote button. Latency and cost come from the traces.
 
 **Checks**
 - Promoting v2 changes the live prompt while requests are running, with no restart.
@@ -483,8 +495,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | Teams and keys | `/api/teams`, `/api/teams/{id}`, `/api/teams/{id}/keys` |
 | Playground | `POST /api/playground/key` returns a key that works for one hour |
 | Models and routes | `/api/models`, `/api/routes`, `/api/breakers` |
-| Prompts | `/api/prompts`, `/api/prompts/{name}/versions`, `/api/prompts/{name}/promote` |
-| Evals | `/api/datasets`, `/api/eval-runs` |
+| Prompts | `/api/prompts`, `/api/prompts/{name}`, `/api/prompts/{name}/versions`, `/api/prompts/{name}/promote` |
+| Evals | `/api/datasets`, `/api/eval-runs`, `/api/eval-runs/{id}` |
 | Reports | `/api/metrics/*`, `/api/traces`, `/api/shadow-reports`, `/api/ab-reports` |
 | Test hooks | `POST /api/eval/team`, `GET /api/eval/providers` |
 
@@ -494,7 +506,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 
 **Logins.** There is one admin and one viewer. Both come from environment variables, and the `users` table is made equal to them at every start. A viewer can read everything and use the playground, and cannot change anything. A session is a random token in an HTTP-only cookie, and only its hash is stored in Redis, for 24 hours. An address gets 10 login attempts in 15 minutes.
 
-**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis, once under each of its keys, and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Keys are live before the create call returns.
+**Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis, once under each of its keys, and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Every publish reads the rows again under one lock in Postgres, so an old state cannot overwrite a new one. Keys are live before the create call returns. A revoked key is gone from Redis before the revoke call returns, and the gateways drop their copy when the message arrives.
 
 ## 6. Data model
 
@@ -507,9 +519,9 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `model_prices` | model_id, effective_from, input, cached_input, cache_write and output USD per million |
 | `routes` | team_id, name, policy, candidates, ab_config, shadow_config |
 | `prompts` | name, production_version |
-| `prompt_versions` | prompt_id, version, messages, variables, created_by |
-| `datasets`, `dataset_items` | name; variables, expected, scorer |
-| `eval_runs`, `eval_results` | status, prompt versions, models; output, score, latency, tokens, cost |
+| `prompt_versions` | prompt_id, version, messages, created_by |
+| `datasets`, `dataset_items` | name, scorer; position, variables, expected |
+| `eval_runs`, `eval_results` | prompt_id, dataset_id, versions, models, finished_at; item, version, model, output, correct, failed, trace_id |
 | `traces` | columns from section 4.7, attempts as JSON. No foreign key to the team, so a trace is never refused |
 | `shadow_results` | trace_id, candidate model, output, latency, cost, similarity |
 | `feedback` | trace_id, score, comment |
@@ -531,7 +543,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `cache:{team}:{scope}:until` | sorted set | When each cached answer ends |
 | `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
 | `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
-| `stream:traces`, `stream:jobs` | stream | Work for the workers |
+| `stream:traces` | stream | Work for the trace worker |
 | `traces:dropped` | number | Traces lost because a gateway's queue was full |
 | `session:{hash}` | string | A login, for 24 hours |
 | `logins:{ip}` | number | Login attempts from an address, for 15 minutes |

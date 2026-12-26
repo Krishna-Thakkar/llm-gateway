@@ -14,11 +14,12 @@ flowchart LR
     gateway --> providers[OpenAI, Anthropic,<br/>Gemini, Groq]
     gateway -->|traces| redis
     redis --> worker[Trace worker] --> postgres
+    postgres <--> jobs[Job worker] -->|evals| gateway
 ```
 
 ![The overview page with latency, requests, spend by team and the state of every model](docs/images/overview.png)
 
-The numbers in the pictures come from `make seed` with mock providers.
+The numbers in the pictures of the overview and the trace come from `make seed` and `make verify` with mock providers. The seed script repeats its questions, so its cache hit rate says nothing about real traffic.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) explains how it is built and why.
 - [docs/SPEC.md](docs/SPEC.md) lists every feature and the checks that prove it.
@@ -30,7 +31,7 @@ You need Docker and [uv](https://docs.astral.sh/uv/). No provider keys are neede
 ```bash
 make dev                               # starts everything on http://localhost:8080
 make verify URL=http://localhost:8080  # checks it from the outside
-make seed URL=http://localhost:8080    # creates demo teams and sends requests as them
+make seed URL=http://localhost:8080    # creates demo teams, a prompt and an eval, and sends requests
 make stop
 ```
 
@@ -90,6 +91,7 @@ Every answer carries these headers:
 | `x-tomato-provider`, `x-tomato-model` | Who answered |
 | `x-tomato-fallback` | `true` if the first choice did not answer |
 | `x-tomato-cache` | `hit`, `miss`, or `skip` if the cache was not used |
+| `x-tomato-prompt` | Name and version of the registered prompt, if the request named one |
 | `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests` | Requests per minute for this key, and how many are left |
 | `x-ratelimit-reset-requests` | When the next place becomes free |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
@@ -103,6 +105,8 @@ To group the requests of one conversation, send the same `X-Tomato-Session-Id` w
 | Overview | Latency, errors, fallbacks, cache hits and spend over an hour, a day or a week, and which circuit breakers are open |
 | Traces | Every request, with filters for result, team and model. A trace shows each attempt on a time axis, the last message and the answer |
 | Teams | Budgets, default route, blocked topics, cache settings, API keys and what a team has used this month |
+| Prompts | The versions of a prompt, what changed between two of them, and which one callers get |
+| Evals | Datasets, runs, and how each version did on each model |
 | Playground | Send a request, pretend that a provider is down, and see where the request went |
 
 This is the trace of a request whose first provider failed twice:
@@ -148,6 +152,26 @@ With a `json_schema` response format, the gateway checks the answer itself. If i
 
 A question that means the same as an earlier one of the same team is answered from the cache, in any mix of English, Hindi and Hinglish wording that the rules can match. The cache is strict: a different number, name or negation is a different question. Send `Cache-Control: no-cache` to skip it. [ARCHITECTURE.md](ARCHITECTURE.md#7-semantic-cache) has the measurements.
 
+## Prompts and evals
+
+A prompt can live in the registry instead of in your code. It has numbered versions that never change, and one of them is in production. A request names the prompt and sends the variables:
+
+```bash
+curl localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "auto", "prompt": {"name": "refund-decision",
+       "variables": {"amount": 450, "hours": 2, "message": "The soup had spilled into the bag."}}}'
+```
+
+`make seed` creates this prompt. Without a `version`, the caller gets the one in production. Promoting another version on the Prompts page changes what callers get within a second, without a restart, and rolling back works the same way.
+
+An eval run answers every question of a dataset with several versions on several models, and compares the answers with the expected ones. This is the run that `make seed` starts, on a deployment with real providers. Version 1 of the prompt only names the three possible decisions, and version 2 also states the refund rules:
+
+![Version 2 gets 18 and 19 of 20 decisions right, and version 1 gets 14 on both models](docs/images/eval-run.png)
+
+With 20 questions, one answer is 5 percentage points, so small differences mean little. The questions are in [refund_decision.json](scripts/refund_decision.json).
+
 ## Run it on a server
 
 You need an Ubuntu server that you can reach with SSH as root or as a user with sudo, and a domain name that points to it.
@@ -173,12 +197,13 @@ make verify URL=https://your-domain
 | Rate limits per key, budgets per team | Done | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
 | A trace of every request | Done. It keeps the last message and the answer after redaction, not the whole conversation | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
-| Admin UI with logins, overview, traces, teams and playground | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
+| Admin UI with logins, overview, traces, teams, prompts, evals and playground | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
 | Redaction of phone numbers, email, Aadhaar and PAN | Partial. Digits in Devanagari are covered. Spelled-out digits, names and addresses are not yet | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Blocked topics per team | Done | [topics.py](src/tomato/gateway/guardrails/topics.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Validation and one repair of JSON schema answers | Done | [json_schema.py](src/tomato/gateway/guardrails/json_schema.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Semantic cache per team | Done | [cache/](src/tomato/gateway/cache) | [test_cache.py](tests/integration/test_cache.py), [test_meaning.py](tests/unit/test_meaning.py) |
-| Prompt registry and evals | Not started | | |
+| Prompt registry with versions, promotion and rollback | Done | [gateway/prompts.py](src/tomato/gateway/prompts.py), [control/prompts.py](src/tomato/control/prompts.py) | [test_prompts.py](tests/integration/test_prompts.py) |
+| Evals that compare prompt versions on several models | Done. One run at a time | [workers/jobs.py](src/tomato/workers/jobs.py), [control/evals.py](src/tomato/control/evals.py) | [test_evals.py](tests/integration/test_evals.py), [test_scorers.py](tests/unit/test_scorers.py) |
 | Refund agent, MCP server | Not started | | |
 
 ## Development

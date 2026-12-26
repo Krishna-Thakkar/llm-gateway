@@ -39,7 +39,7 @@ flowchart TB
     cp --> redis
     cp --> pg
     redis --> tw --> pg
-    redis --> jw --> pg
+    jw <--> pg
 ```
 
 The gateway is the **data plane**. It handles every model call, so it must be fast and stay up. The control plane is where people change settings. It can be down for a while without stopping any traffic.
@@ -58,7 +58,8 @@ Three rules shape the rest:
 | Rate limit windows, budget totals, open reservations | Redis | All workers must share one count, and it changes on every request |
 | Semantic cache | Redis vector index | Same round trip as other hot state, with expiry built in |
 | Circuit breakers | Redis, copied to gateway memory every second | Workers agree on what is down, and reading it is free |
-| Traces, eval results, feedback | Postgres, by way of a Redis stream | Needed for reports, not for serving requests |
+| Traces | Postgres, by way of a Redis stream | Needed for reports, not for serving requests |
+| Datasets, eval runs and their results | Postgres | An unfinished run is the job, so there is no queue that could disagree with it |
 | Requests in flight | Gateway memory | Lost if the worker dies, and nothing else depends on it |
 
 The gateway holds nothing that another worker cannot rebuild from Redis. That is what makes adding workers or servers safe.
@@ -92,9 +93,9 @@ sequenceDiagram
 
 **Nothing is sent to the caller until a provider produces a first token.** Not even the status line. An HTTP status cannot be taken back, so sending it early would remove the option to fall back. It is also why the `x-tomato-provider` header can name the provider that really answered.
 
-**Two round trips before the provider call.** Trip 1 is one Lua script that makes every admission decision together. Trip 2 is the cache search. Two rare cases add one more: a key the worker has not seen before, and claiming the single probe of a half-open breaker.
+**Two round trips before the provider call.** Trip 1 is one Lua script that makes every admission decision together. Trip 2 is the cache search. Two rare cases add one more: a key or a prompt that the worker has not seen before, and claiming the single probe of a half-open breaker.
 
-**Order of the steps.** Admission runs before the CPU work, so a caller over its limit costs almost nothing. PII redaction runs before anything that stores or forwards text.
+**Order of the steps.** Admission runs before the CPU work, so a caller over its limit costs almost nothing. PII redaction runs before anything that stores or forwards text, and after the prompt is filled in, so it also covers the variables.
 
 **Settlement is protected.** It runs in a task that a client disconnect cannot cancel, and a worker that is shutting down waits for its open settlements.
 
@@ -214,15 +215,35 @@ FastAPI over Postgres. It serves the admin UI, and it is the only service that c
 
 **Publishing.** A change is written to Postgres, then the affected config is written to Redis, then a message tells the gateways to reload it. The call returns only after the Redis write, so a new key works on its first request. The control plane also rewrites all config every 30 seconds, which repairs an empty Redis or a lost message without anyone noticing.
 
+**An old row never replaces a newer one.** Every publish takes one lock in Postgres, reads the rows, writes them to Redis, and then lets go of the lock. Without it, two keys revoked at the same moment could bring each other back until the next rewrite. The lock is in the database and not in the process, so it also holds between two control planes.
+
 **Login.** A session is a random token in a cookie that scripts cannot read. Redis holds only its hash, so a copy of Redis does not open the admin UI. The role is read from Postgres on every request, so a change applies at once. Passwords are hashed with scrypt in a thread, because one hash takes longer than the event loop should wait.
 
 **The UI is a static app.** Caddy serves the files, and the browser calls the same API that scripts can use. Its TypeScript types are generated from the API description, so a renamed field fails the build and not a page. The playground sends real requests to `/v1` with a key that works for an hour, so it shows what any other caller would get.
 
-**Prompts.** Versions never change once saved. A `production` label points to one version. Promoting moves the label, and rolling back moves it to an older version.
+## 10. Prompts and evals
 
-**Evals.** The job worker sends each item through the gateway with the cache and fallback off. Every result has a unique key of run, item, version and model, so a restarted worker continues where it stopped.
+**A prompt is config.** One Redis entry holds all its versions and the number of the one in production. The gateway keeps it in memory like a key, so naming a prompt costs no round trip after the first request. Versions never change once saved. Promoting moves the number, rolling back moves it to an older version, and requests that are running keep the messages they started with.
 
-## 10. Traces
+**Filling in.** The messages of the prompt come first, and the messages of the request come after them. All variables are replaced in one pass, so a value that contains `{{name}}` stays as it is. A missing variable is a `400`, because a model would answer a half-filled prompt without complaint. The variables are then dropped from the request. The name and version stay, which has two effects: the trace shows them, and the cache keeps the answers of two versions apart.
+
+**A run is a row.** The job worker looks for the oldest run without an end time and works on it. The key of a result is run, question, version and model, so a restarted worker asks only what is missing, and an answer cannot be saved twice.
+
+**Evals take the same path as everyone else**, with three differences:
+
+| Difference | Why |
+|---|---|
+| The cache is off | A cached answer would make a version look fast and free |
+| Fallback is off | Another model's answer would be credited to the wrong one |
+| They belong to a team of their own, with a budget | They cannot use up the budget of a product team |
+
+**Time and cost come from the traces**, by trace ID. The report therefore shows what the gateway measured and charged, and there is no second way to compute it.
+
+**A rate limit is not a wrong answer.** The worker waits longer after each refusal, for over a minute in total. If there is still no answer, the result counts as wrong and the report shows how many of them there are. A model that got that far has one try for each remaining question, so that one dead provider does not hold up the run.
+
+**Scoring** belongs to the dataset, so two runs on it can be compared. Three scorers are plain code. The fourth asks a model whether two answers mean the same. Its cost is charged to the evals team and is not part of the cost of a version.
+
+## 11. Traces
 
 ```
 gateway → queue in memory → Redis stream → trace worker → Postgres
@@ -244,13 +265,13 @@ Each arrow protects the step before it:
 
 Budgets do not depend on traces. They are settled separately, so a dropped trace never changes what a team has spent.
 
-## 11. Agent and MCP server
+## 12. Agent and MCP server
 
 **The refund agent** is an ordinary client. It uses the OpenAI SDK, has its own team, key and budget, and reaches models only through the gateway. The rules for paying a refund are in code, inside the `issue_refund` tool, so no message can talk the model into breaking them. Order IDs look like `TOM-1042`, because a plain 10 or 12 digit number would be redacted as a phone or Aadhaar number.
 
 **The MCP server** is read-only and calls the control plane's API. It has no database access.
 
-## 12. Data model
+## 13. Data model
 
 ```mermaid
 erDiagram
@@ -259,10 +280,11 @@ erDiagram
     teams ||--o{ traces : produces
     models ||--o{ model_prices : "priced by"
     prompts ||--o{ prompt_versions : has
+    prompts ||--o{ eval_runs : "compared in"
     datasets ||--o{ dataset_items : has
     datasets ||--o{ eval_runs : "used by"
     eval_runs ||--o{ eval_results : has
-    dataset_items ||--o{ eval_results : "scored in"
+    traces |o--o| eval_results : "time and cost of"
     traces ||--o{ feedback : receives
     traces ||--o| shadow_results : "compared in"
 
@@ -319,12 +341,36 @@ erDiagram
         jsonb ab_config
         jsonb shadow_config
     }
+    prompts {
+        uuid id PK
+        text name UK
+        int production_version
+    }
     prompt_versions {
+        uuid prompt_id PK
+        int version PK
+        jsonb messages
+        text created_by
+    }
+    datasets {
+        uuid id PK
+        text name UK
+        text scorer
+        text json_field
+    }
+    dataset_items {
+        uuid dataset_id PK
+        int position PK
+        jsonb variables
+        text expected
+    }
+    eval_runs {
         uuid id PK
         uuid prompt_id FK
-        int version
-        jsonb messages
-        text[] variables
+        uuid dataset_id FK
+        int[] versions
+        text[] models
+        timestamptz finished_at
     }
     traces {
         text id PK
@@ -337,16 +383,20 @@ erDiagram
         bigint cost_micro_inr
         float overhead_ms
         text cache_result
+        text prompt_name
+        int prompt_version
         text session_id
     }
     eval_results {
-        uuid run_id FK
-        uuid item_id FK
-        uuid prompt_version_id FK
-        uuid model_id FK
-        numeric score
-        int latency_ms
-        bigint cost_micro_inr
+        uuid run_id PK
+        int item PK
+        int version PK
+        text model PK
+        bool correct
+        bool failed
+        text output
+        text note
+        text trace_id
     }
 ```
 
@@ -363,7 +413,7 @@ erDiagram
 | `cache:{team}:{scope}`, `cache:{team}:{scope}:until` | vector set, sorted set of end times | With the last answer in it |
 | `breakers` | hash with one field per scope and model | Each field after a quiet period |
 | `breaker-probe:{scope}:{model}` | string | After 30 seconds |
-| `stream:traces`, `stream:jobs` | stream | Capped by length |
+| `stream:traces` | stream | Capped by length |
 | `traces:dropped` | number of lost traces | Never |
 | `session:{hash}` | ID of a user | After 24 hours |
 | `logins:{ip}` | number of login attempts | After 15 minutes |
@@ -372,7 +422,7 @@ The `{team}` part is a hash tag. It keeps the keys used by one Lua script on the
 
 Redis writes an append-only file every second, so a restart loses at most about a second of spend. It may evict only keys that expire, so budgets are never evicted.
 
-## 13. When something fails
+## 14. When something fails
 
 | Failure | What callers see | What repairs it |
 |---|---|---|
@@ -382,12 +432,13 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | Redis is down | Known keys keep working without limits, budgets or cache. An unknown key gets `503`, because the gateway cannot tell whether it is valid | Config is rewritten within 30 seconds |
 | A gateway worker dies | Its open streams break. New requests go to other workers | Restart. Its reservations expire |
 | The control plane is down | Nothing for API callers. The admin UI does not load data | Restart |
-| A worker process is down | Late traces or late eval results | It continues from the last acknowledged message |
+| The trace worker is down | Late traces | It continues with what is left in the stream |
+| The job worker is down | Eval runs stand still | It continues with the answers that are missing |
 | Too much traffic | Some requests get an immediate `503` | More workers or servers |
 | The caller disconnects | Nothing | The upstream call is cancelled, and usage is estimated and marked as such |
 | The server dies | Everything is down | Restart the server. This is the main weakness of the design |
 
-## 14. Trade-offs
+## 15. Trade-offs
 
 | Decision | Gain | Cost |
 |---|---|---|
@@ -401,8 +452,10 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | Redaction by pattern | Fast and predictable | Redacts some numbers that are not personal data |
 | Strict meaning rules in the cache | No wrong answer in the labelled pairs | About a quarter of real paraphrases still go to a provider |
 | Schema answers are not streamed live | The caller never sees invalid JSON | A slower first token for those requests |
+| Eval traffic goes through the live gateway | It measures what callers get | It shares the providers' rate limits and the breakers with them |
+| One lock for every config change | Redis never goes back to an old state | Changes wait for each other |
 
-## 15. Scaling up
+## 16. Scaling up
 
 The order in which limits are expected to appear is in section 9 of the spec. Those are predictions until the load tests confirm or correct them.
 
