@@ -81,6 +81,16 @@ export function Select({ label, hint, ...props }: ComponentProps<"select"> & Fie
   );
 }
 
+/** A switch for one setting, with its label on the right. */
+export function Checkbox({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+  return (
+    <label className="flex items-center gap-2">
+      <input type="checkbox" className="size-4 accent-ink" {...props} />
+      {label}
+    </label>
+  );
+}
+
 /** A title with the controls of the page next to it. */
 export function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (

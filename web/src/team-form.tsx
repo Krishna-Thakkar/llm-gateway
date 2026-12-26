@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, type Team, type TeamInput, api } from "./api";
-import { Area, Button, Field, Select } from "./ui";
+import { Area, Button, Checkbox, Field, Select } from "./ui";
 
 const POLICIES = ["cheapest", "fastest", "best_quality"];
 
@@ -20,6 +20,9 @@ export function TeamForm(props: {
   const [budget, setBudget] = useState(team ? (team.monthly_budget_inr ?? "") : "100");
   const [tokens, setTokens] = useState(`${team?.monthly_token_budget ?? ""}`);
   const [topics, setTopics] = useState(team?.blocked_topics.join("\n") ?? "");
+  const [cache, setCache] = useState(team?.cache_enabled ?? true);
+  const [threshold, setThreshold] = useState(`${team?.cache_threshold ?? 0.7}`);
+  const [cacheSeconds, setCacheSeconds] = useState(`${team?.cache_ttl_seconds ?? 3600}`);
   const [route, setRoute] = useState(team?.default_route ?? "cheapest");
   const save = useMutation({
     mutationFn: () => {
@@ -28,6 +31,9 @@ export function TeamForm(props: {
         monthly_budget_inr: budget.trim() || null,
         monthly_token_budget: tokens.trim() ? Number(tokens) : null,
         blocked_topics: topics.split("\n").filter((topic) => topic.trim()),
+        cache_enabled: cache,
+        cache_threshold: Number(threshold),
+        cache_ttl_seconds: Number(cacheSeconds),
         default_route: route,
       };
       return team
@@ -108,6 +114,42 @@ export function TeamForm(props: {
         error={errorOf("blocked_topics")}
         onChange={(event) => setTopics(event.target.value)}
       />
+      <Checkbox
+        label="Reuse answers to questions that mean the same"
+        disabled={readOnly}
+        checked={cache}
+        onChange={(event) => setCache(event.target.checked)}
+      />
+      {cache && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Lowest similarity"
+            hint="From 0.5 to 1. Higher is stricter."
+            type="number"
+            min={0.5}
+            max={1}
+            step={0.01}
+            required
+            disabled={readOnly}
+            value={threshold}
+            error={errorOf("cache_threshold")}
+            onChange={(event) => setThreshold(event.target.value)}
+          />
+          <Field
+            label="Seconds to keep"
+            hint="An hour has 3600."
+            type="number"
+            min={1}
+            max={2592000}
+            step={1}
+            required
+            disabled={readOnly}
+            value={cacheSeconds}
+            error={errorOf("cache_ttl_seconds")}
+            onChange={(event) => setCacheSeconds(event.target.value)}
+          />
+        </div>
+      )}
       {errorOf(null) && (
         <p role="alert" className="text-failed">
           {errorOf(null)}

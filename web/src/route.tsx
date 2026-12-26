@@ -1,5 +1,6 @@
 /** Shows which providers a request went to, and which one answered. */
 
+import { Link } from "react-router";
 import type { Attempt, Trace } from "./api";
 import { inr, ms } from "./format";
 
@@ -12,6 +13,7 @@ export function RoutePath({ trace }: { trace: Trace }) {
     if (last?.provider === attempt.provider && last.failed === failed) last.tries += 1;
     else steps.push({ provider: attempt.provider, failed, tries: 1 });
   }
+  if (trace.cache === "hit") return <span>Cache</span>;
   if (!steps.length) return <span className="text-muted">Not sent</span>;
   return (
     <span className="inline-flex flex-wrap gap-x-2">
@@ -48,6 +50,19 @@ function reason(attempt: Attempt): string {
 export function Timeline({ trace }: { trace: Trace }) {
   const attempts = trace.attempts ?? [];
   const total = Math.max(trace.total_ms, 1);
+  if (trace.cache === "hit") {
+    return (
+      <p>
+        Answered from the cache after {ms(trace.total_ms)}, which saved{" "}
+        {inr(trace.saved_micro_inr ?? 0)}. The question has a similarity of{" "}
+        {trace.cache_similarity?.toFixed(2)} to{" "}
+        <Link to={`/traces/${trace.cache_trace_id}`} className="underline">
+          the one that was answered first
+        </Link>
+        .
+      </p>
+    );
+  }
   if (!attempts.length) {
     return (
       <p className="text-muted">

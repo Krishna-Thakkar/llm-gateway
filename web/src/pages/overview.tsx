@@ -78,13 +78,18 @@ function Numbers({ data }: { data: Overview }) {
       value: percent(data.fallbacks, data.answered),
       note: `${count(data.fallbacks)} saved`,
     },
+    {
+      name: "Cache hit rate",
+      value: percent(data.cache_hits, data.cache_lookups),
+      note: `${inr(data.saved_micro_inr)} saved`,
+    },
     { name: "Full answer", value: ms(data.total.p50), note: `p95 ${ms(data.total.p95)}` },
     { name: "First token", value: ms(data.first_token.p50), note: `p95 ${ms(data.first_token.p95)}` },
     { name: "Overhead", value: ms(data.overhead.p50), note: `p95 ${ms(data.overhead.p95)}` },
     { name: "Spend", value: inr(data.cost_micro_inr), note: `${count(data.tokens)} tokens` },
   ];
   return (
-    <dl className="grid grid-cols-2 border-t border-l border-line sm:grid-cols-4 xl:grid-cols-7">
+    <dl className="grid grid-cols-2 border-t border-l border-line sm:grid-cols-4 2xl:grid-cols-8">
       {numbers.map(({ name, value, note, bad }) => (
         <div key={name} className="border-r border-b border-line px-4 py-3">
           <dt className="text-sm text-muted">{name}</dt>
@@ -108,8 +113,9 @@ function Spend({ data }: { data: Overview }) {
             <tr>
               <th>Team</th>
               <th className="number">Requests</th>
+              <th className="number">Cache hits</th>
               <th className="number">Spend</th>
-              <th className="w-1/3" aria-hidden />
+              <th className="w-1/4" aria-hidden />
             </tr>
           </thead>
           <tbody>
@@ -125,6 +131,7 @@ function Spend({ data }: { data: Overview }) {
                   )}
                 </td>
                 <td className="number">{count(team.requests)}</td>
+                <td className="number">{percent(team.cache_hits, team.cache_lookups)}</td>
                 <td className="number">{inr(team.cost_micro_inr)}</td>
                 <td aria-hidden>
                   <div

@@ -11,6 +11,7 @@ const PAGE_SIZE = 50;
 const OUTCOMES = {
   ok: "Answered",
   fallback: "Answered after a fallback",
+  cached: "Answered from the cache",
   error: "Failed",
   refused: "Refused",
 };

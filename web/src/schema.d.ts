@@ -389,6 +389,12 @@ export interface components {
             answered: number;
             /** Fallbacks */
             fallbacks: number;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Cache Lookups */
+            cache_lookups: number;
+            /** Saved Micro Inr */
+            saved_micro_inr: number;
             /** Tokens */
             tokens: number;
             /** Cost Micro Inr */
@@ -479,6 +485,21 @@ export interface components {
             monthly_token_budget: number | null;
             /** Blocked Topics */
             blocked_topics: string[];
+            /**
+             * Cache Enabled
+             * @default true
+             */
+            cache_enabled: boolean;
+            /**
+             * Cache Threshold
+             * @default 0.7
+             */
+            cache_threshold: number;
+            /**
+             * Cache Ttl Seconds
+             * @default 3600
+             */
+            cache_ttl_seconds: number;
             /** Default Route */
             default_route: string;
         };
@@ -493,6 +514,10 @@ export interface components {
             name: string;
             /** Requests */
             requests: number;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Cache Lookups */
+            cache_lookups: number;
             /** Cost Micro Inr */
             cost_micro_inr: number;
         };
@@ -521,6 +546,12 @@ export interface components {
             monthly_token_budget: number | null;
             /** Blocked Topics */
             blocked_topics: string[];
+            /** Cache Enabled */
+            cache_enabled: boolean;
+            /** Cache Threshold */
+            cache_threshold: number;
+            /** Cache Ttl Seconds */
+            cache_ttl_seconds: number;
             /** Default Route */
             default_route: string;
             /** Routes */
@@ -594,6 +625,33 @@ export interface components {
             session_id?: string | null;
             /** Requested Model */
             requested_model?: string | null;
+            /** Input */
+            input?: string | null;
+            /** Output */
+            output?: string | null;
+            /**
+             * Redacted
+             * @default []
+             */
+            redacted: string[];
+            /** Topic Check */
+            topic_check?: ("passed" | "blocked" | "failed") | null;
+            /**
+             * Repaired
+             * @default false
+             */
+            repaired: boolean;
+            /** Cache */
+            cache?: ("hit" | "miss" | "skip") | null;
+            /** Cache Similarity */
+            cache_similarity?: number | null;
+            /** Cache Trace Id */
+            cache_trace_id?: string | null;
+            /**
+             * Saved Micro Inr
+             * @default 0
+             */
+            saved_micro_inr: number;
             /** Route */
             route?: string | null;
             /** Policy */
@@ -1037,7 +1095,7 @@ export interface operations {
                 team_id?: string | null;
                 model?: string | null;
                 session_id?: string | null;
-                outcome?: ("ok" | "error" | "refused" | "fallback") | null;
+                outcome?: ("ok" | "error" | "refused" | "fallback" | "cached") | null;
                 before?: string | null;
                 limit?: number;
             };

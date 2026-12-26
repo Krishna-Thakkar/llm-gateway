@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { ApiError, type PlaygroundKey, type Trace, api } from "../api";
 import { type ChatHeaders, sendChat } from "../chat";
 import { Timeline } from "../route";
-import { Area, Button, PageHeader, Pending, Select } from "../ui";
+import { Area, Button, Checkbox, PageHeader, Pending, Select } from "../ui";
 
 type ModelList = { data: { id: string; owned_by: string }[] };
 
@@ -121,15 +121,11 @@ function Playground({ apiKey }: { apiKey: string }) {
             ))}
           </Select>
         )}
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="size-4 accent-ink"
-            checked={stream}
-            onChange={(event) => setStream(event.target.checked)}
-          />
-          Stream the answer
-        </label>
+        <Checkbox
+          label="Stream the answer"
+          checked={stream}
+          onChange={(event) => setStream(event.target.checked)}
+        />
         <Button primary type="submit" disabled={chat.isPending}>
           {chat.isPending ? "Waiting for the answer" : "Send request"}
         </Button>
@@ -141,7 +137,7 @@ function Playground({ apiKey }: { apiKey: string }) {
         )}
         {(answer || chat.error) && (
           <section className="max-w-[75ch]">
-            <h2 className="mb-2">{headers?.model ? `Answer from ${headers.model}` : "No answer"}</h2>
+            <h2 className="mb-2">{headers?.model ? `Answer from ${headers.cached ? "the cache, by " : ""}${headers.model}` : "No answer"}</h2>
             <p className="whitespace-pre-wrap">{answer}</p>
             {chat.error && <p className="mt-2 text-failed">{chat.error.message}</p>}
           </section>

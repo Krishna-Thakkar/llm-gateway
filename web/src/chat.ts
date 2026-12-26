@@ -16,6 +16,7 @@ export type ChatHeaders = {
   model: string | null;
   provider: string | null;
   fallback: boolean;
+  cached: boolean;
 };
 
 /** Send the message. `onHeaders` runs when the answer begins, and `onText` for every part of it. */
@@ -42,6 +43,7 @@ export async function sendChat(
     model: response.headers.get("x-tomato-model"),
     provider: response.headers.get("x-tomato-provider"),
     fallback: response.headers.get("x-tomato-fallback") === "true",
+    cached: response.headers.get("x-tomato-cache") === "hit",
   });
   if (!response.ok) throw await toError(response);
   if (!input.stream) {

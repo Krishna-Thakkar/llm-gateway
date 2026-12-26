@@ -26,10 +26,38 @@ export function TracePage() {
         <h2 className="mb-3">Route</h2>
         <Timeline trace={trace.data} />
       </section>
+      <Messages trace={trace.data} />
       <Facts trace={trace.data} />
     </>
   );
 }
+
+/** What was asked and answered. Personal data was replaced before it was saved. */
+function Messages({ trace }: { trace: Trace }) {
+  const messages = [
+    { title: "Last message", text: trace.input },
+    { title: "Answer", text: trace.output },
+  ].filter(({ text }) => text);
+  return (
+    <div className="mt-10 grid max-w-4xl gap-x-10 gap-y-6 lg:grid-cols-2">
+      {messages.map(({ title, text }) => (
+        <section key={title} className="min-w-0">
+          <h2 className="mb-1">{title}</h2>
+          <p className="max-h-80 overflow-y-auto border-t border-line py-2 break-words whitespace-pre-wrap">
+            {text}
+          </p>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const TOPIC_CHECKS = {
+  passed: "Allowed",
+  blocked: "Blocked",
+  failed: "Not possible, so the request went on",
+};
+const CACHE_RESULTS = { hit: "Hit", miss: "Miss", skip: "Not used for this request" };
 
 /** Names and values. Rows without a value are left out. */
 function Facts({ trace }: { trace: Trace }) {
@@ -42,6 +70,10 @@ function Facts({ trace }: { trace: Trace }) {
     ["Route", trace.route?.replaceAll("_", " ")],
     ["Models ordered by", trace.policy?.replaceAll("_", " ")],
     ["Streamed", trace.stream ? "Yes" : "No"],
+    ["Personal data replaced", trace.redacted?.join(", ")],
+    ["Blocked topics", trace.topic_check && TOPIC_CHECKS[trace.topic_check]],
+    ["JSON answer", trace.repaired && "Did not match the schema, asked again"],
+    ["Cache", trace.cache && CACHE_RESULTS[trace.cache]],
     ["Prompt tokens", `${count(trace.prompt_tokens ?? 0)}${estimated}`],
     ["Answer tokens", `${count(trace.completion_tokens ?? 0)}${estimated}`],
     ["Tokens read from the provider's cache", count(trace.cached_tokens ?? 0)],
