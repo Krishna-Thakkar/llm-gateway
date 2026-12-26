@@ -2,8 +2,8 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tomato.control.tables import ApiKeyRow, RouteRow, TeamRow
 from tomato.shared.ids import hash_key, new_api_key
+from tomato.shared.tables import ApiKeyRow, RouteRow, TeamRow
 
 VISIBLE_KEY_LENGTH = 10
 POLICIES = ("cheapest", "fastest", "best_quality")

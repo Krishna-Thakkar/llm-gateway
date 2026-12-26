@@ -1,0 +1,119 @@
+"""What the gateway remembers about a request, to charge for it and to trace it."""
+
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from tomato.gateway.limits.limits import Admission
+from tomato.gateway.routing.executor import Attempt, Call
+from tomato.gateway.usage import Usage, cost_micro_inr
+from tomato.shared.config import KeyConfig, Model, Route
+from tomato.shared.trace import Trace, TraceAttempt
+
+# Known from nginx. No caller ever sees it.
+CALLER_LEFT = 499
+
+
+@dataclass(slots=True)
+class RequestRecord:
+    """Filled in while a request runs. Every request with a valid key has one."""
+
+    trace_id: str
+    key: KeyConfig
+    session_id: str | None
+    # From the performance clock, which never jumps.
+    started: float
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    requested_model: str | None = None
+    stream: bool = False
+    route: Route | None = None
+    first_choice: str | None = None
+    call: Call | None = None
+    admission: Admission | None = None
+    answered_by: Model | None = None
+    answer_began: float | None = None
+    # Stays like this if the work is cancelled.
+    status: int = CALLER_LEFT
+    error_code: str | None = None
+
+    @property
+    def day(self) -> date:
+        """The day whose prices apply."""
+        return self.created_at.date()
+
+    @property
+    def attempts(self) -> list[Attempt]:
+        """Every call to a provider so far."""
+        return self.call.attempts if self.call else []
+
+    @property
+    def fallback(self) -> bool:
+        """Whether another model than the first choice answered."""
+        return self.answered_by is not None and self.answered_by.name != self.first_choice
+
+    @property
+    def overhead_ms(self) -> float:
+        """Time until the answer began, or until now, that was not spent waiting for providers."""
+        end = self.answer_began or time.perf_counter()
+        waited = self.call.waited_seconds if self.call else 0
+        return (end - self.started - waited) * 1000
+
+    def begin_answer(self, model: Model) -> None:
+        """Note who answers, and when the caller gets the first part of it."""
+        self.answered_by = model
+        self.answer_began = time.perf_counter()
+
+    def to_trace(self, inr_per_usd: Decimal) -> Trace:
+        """Close the record. Attempts without a usage are filled in, so the caller can charge."""
+        attempts = [self._to_attempt(attempt, inr_per_usd) for attempt in self.attempts]
+        usages = [attempt.usage for attempt in self.attempts if attempt.usage]
+        first_token = self.answer_began if self.stream else None
+        return Trace(
+            id=self.trace_id,
+            created_at=self.created_at,
+            team_id=self.key.team.id,
+            key_id=self.key.id,
+            session_id=self.session_id,
+            requested_model=self.requested_model,
+            route=self.route.name if self.route else None,
+            policy=self.route.policy if self.route else None,
+            provider=self.answered_by.provider if self.answered_by else None,
+            model=self.answered_by.name if self.answered_by else None,
+            fallback=self.fallback,
+            stream=self.stream,
+            status=self.status,
+            error_code=self.error_code,
+            attempts=attempts,
+            prompt_tokens=sum(usage.prompt_tokens for usage in usages),
+            completion_tokens=sum(usage.completion_tokens for usage in usages),
+            cached_tokens=sum(usage.cached_tokens for usage in usages),
+            usage_estimated=any(usage.estimated for usage in usages),
+            cost_micro_inr=sum(attempt.cost_micro_inr for attempt in attempts),
+            first_token_ms=first_token and self._since_start(first_token),
+            total_ms=self._since_start(time.perf_counter()),
+            overhead_ms=round(self.overhead_ms, 2),
+        )
+
+    def _since_start(self, moment: float) -> float:
+        """Milliseconds between the arrival of the request and a moment."""
+        return round((moment - self.started) * 1000, 2)
+
+    def _to_attempt(self, attempt: Attempt, inr_per_usd: Decimal) -> TraceAttempt:
+        """An attempt with its cost."""
+        if attempt.usage is None and attempt.failure is None:
+            # The caller left before the answer began. By then the provider has the prompt.
+            attempt.usage = Usage(prompt_tokens=self.call.input_tokens, estimated=True)
+        usage = attempt.usage or Usage()
+        price = attempt.model.price_on(self.day)
+        return TraceAttempt(
+            provider=attempt.model.provider,
+            model=attempt.model.name,
+            started_ms=self._since_start(attempt.started),
+            duration_ms=round(attempt.seconds * 1000, 2),
+            failure=attempt.failure,
+            status=attempt.status,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cost_micro_inr=cost_micro_inr(usage, price, inr_per_usd),
+        )

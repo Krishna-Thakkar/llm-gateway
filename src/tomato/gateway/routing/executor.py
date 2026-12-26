@@ -24,6 +24,8 @@ class Attempt:
     """One call to a provider."""
 
     model: Model
+    started: float = field(default_factory=time.perf_counter)
+    # Until the whole answer, or until the first token of a stream.
     seconds: float = 0
     failure: FailureKind | None = None
     status: int | None = None
@@ -163,7 +165,6 @@ class Executor:
         """Make one call and note how it went."""
         attempt = Attempt(model)
         call.attempts.append(attempt)
-        started = time.perf_counter()
         try:
             content = await self._send(call, model)
         except ProviderError as error:
@@ -174,7 +175,7 @@ class Executor:
             log.log(level, "%s failed: %s, status %s", model.name, error.kind, error.status)
             raise
         finally:
-            attempt.seconds = time.perf_counter() - started
+            attempt.seconds = time.perf_counter() - attempt.started
         if isinstance(content, ProviderStream):
             self._latencies.add(model.name, attempt.seconds)
         else:

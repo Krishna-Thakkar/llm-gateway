@@ -9,27 +9,27 @@ import orjson
 from tomato.gateway.providers.base import output_limit
 from tomato.gateway.routing.latency import Latencies
 from tomato.gateway.usage import Usage, cost_micro_usd, estimate_tokens
-from tomato.shared.config import Catalog, Model, TeamConfig
+from tomato.shared.config import Catalog, Model, Route, TeamConfig
 
 # Used when the caller sets no output limit.
 TYPICAL_OUTPUT_TOKENS = 256
 
 
+def route_for(request: dict[str, Any], team: TeamConfig) -> Route:
+    """The route a request names, or the team's default. It also orders the fallbacks of a model."""
+    return team.routes.get(request["model"]) or team.routes[team.default_route]
+
+
 def candidates(
     request: dict[str, Any],
     expected: Usage,
-    team: TeamConfig,
+    route: Route,
     catalog: Catalog,
     latencies: Latencies,
     today: date,
 ) -> list[Model]:
-    """Models that can serve the request, best first.
-
-    A known model name goes first. Any other name is a route of the team, or stands for its default
-    route.
-    """
+    """Models that can serve the request, best first. A model that the caller names is the first."""
     name = request["model"]
-    route = team.routes.get(name) or team.routes[team.default_route]
     names = dict.fromkeys([name, *(route.candidates or catalog.models)])
     limit = output_limit(request)
     models = [

@@ -8,7 +8,7 @@ from helpers import MODELS, ORDER_TOOL, user
 
 from tomato.gateway.routing.latency import Latencies
 from tomato.gateway.routing.policy import candidates, expected_usage
-from tomato.shared.config import Catalog, Price, Route, TeamConfig
+from tomato.shared.config import Catalog, Price, Route
 
 CATALOG = Catalog(models=MODELS)
 TODAY = date(2026, 12, 26)
@@ -24,10 +24,9 @@ def order(
 ) -> list[str]:
     """The names of the candidates for a team with one route."""
     route = Route.model_validate({"name": "main", "policy": policy, "candidates": names or []})
-    team = TeamConfig(id="t", name="t", default_route="main", routes={"main": route})
     request = {"model": "auto", "messages": [user("hello")]} | request
     latencies = latencies or Latencies(weight=0.5, idle_seconds=300)
-    models = candidates(request, expected_usage(request), team, catalog, latencies, today)
+    models = candidates(request, expected_usage(request), route, catalog, latencies, today)
     return [model.name for model in models]
 
 

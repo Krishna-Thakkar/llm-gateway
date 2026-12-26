@@ -71,6 +71,17 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  trace-worker:
+    <<: *python-service
+    command: python -m tomato.workers.traces
+    # Passes the signal to stop on to Python, which ignores it when it is the first process.
+    init: true
+    healthcheck: { disable: true }
+    environment: *database-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
   migrate:
     image: tomato
     build: ..

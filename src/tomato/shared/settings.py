@@ -65,6 +65,14 @@ class Settings(BaseSettings):
     platform_daily_budget_inr: int = 200
     platform_refresh_seconds: float = 1
 
+    # Traces waiting in a gateway's memory. When it is full, new ones are dropped and counted.
+    trace_queue_size: int = 10_000
+    trace_batch_size: int = 500
+    # Traces waiting in Redis. Above this the oldest are lost, so that they cannot fill its memory.
+    trace_stream_length: int = 50_000
+    # The pause after Redis or Postgres did not take a batch.
+    trace_retry_seconds: float = 1
+
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000
     default_max_output_tokens: int = 4096

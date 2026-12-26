@@ -11,6 +11,9 @@ from starlette.types import Send
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.usage import Usage, estimate_tokens
 
+# The error code of an answer that a provider did not finish.
+STREAM_INTERRUPTED = "stream_interrupted"
+
 
 class ProviderStream:
     """A provider's answer whose first token has arrived. It must be closed after use."""
@@ -117,7 +120,7 @@ async def send_stream(
                 await send_event(send, orjson.dumps(head | {"choices": chunk["choices"]}))
     except ProviderError:
         body = {"error": {"message": "The provider stopped answering", "type": "server_error"}}
-        body["error"] |= {"code": "stream_interrupted", "param": None}
+        body["error"] |= {"code": STREAM_INTERRUPTED, "param": None}
         await send_event(send, orjson.dumps(body), last=True)
         return False
     if include_usage:

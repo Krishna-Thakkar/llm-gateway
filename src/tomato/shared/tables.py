@@ -5,7 +5,16 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, MetaData, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    Index,
+    MetaData,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -26,6 +35,7 @@ class Base(DeclarativeBase):
         str: Text,
         datetime: TIMESTAMP(timezone=True),
         dict[str, Any]: JSONB,
+        list[dict[str, Any]]: JSONB,
         list[str]: ARRAY(Text),
     }
 
@@ -42,10 +52,23 @@ class TeamRow(Base):
     blocked_topics: Mapped[list[str]] = mapped_column(default=list)
     # Name of the route for unknown model names.
     default_route: Mapped[str]
+    # Created by an automated test. There can be hundreds, so the UI shows them apart.
+    is_test: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     routes: Mapped[list["RouteRow"]] = relationship(lazy="selectin")
     keys: Mapped[list["ApiKeyRow"]] = relationship(lazy="selectin")
+
+
+class UserRow(Base):
+    """Someone who can log in to the admin UI. An admin can edit, a viewer can only read."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    role: Mapped[str]
 
 
 class ApiKeyRow(Base):
@@ -109,3 +132,37 @@ class ModelPriceRow(Base):
     cached_input: Mapped[Decimal] = mapped_column(Numeric(12, 6))
     cache_write: Mapped[Decimal] = mapped_column(Numeric(12, 6))
     output: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+
+
+class TraceRow(Base):
+    """A finished request. The columns are explained in `shared/trace.py`.
+
+    There is no foreign key to the team, so that a trace can never be refused.
+    """
+
+    __tablename__ = "traces"
+    __table_args__ = (Index("ix_traces_team_id_created_at", "team_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(index=True)
+    team_id: Mapped[uuid.UUID]
+    key_id: Mapped[str]
+    session_id: Mapped[str | None]
+    requested_model: Mapped[str | None]
+    route: Mapped[str | None]
+    policy: Mapped[str | None]
+    provider: Mapped[str | None]
+    model: Mapped[str | None]
+    fallback: Mapped[bool]
+    stream: Mapped[bool]
+    status: Mapped[int]
+    error_code: Mapped[str | None]
+    attempts: Mapped[list[dict[str, Any]]]
+    prompt_tokens: Mapped[int]
+    completion_tokens: Mapped[int]
+    cached_tokens: Mapped[int]
+    usage_estimated: Mapped[bool]
+    cost_micro_inr: Mapped[int] = mapped_column(BigInteger)
+    first_token_ms: Mapped[float | None]
+    total_ms: Mapped[float]
+    overhead_ms: Mapped[float]

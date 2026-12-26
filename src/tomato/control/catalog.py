@@ -11,8 +11,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tomato.control.tables import ModelPriceRow, ModelRow
 from tomato.shared.config import Capabilities, Model, Price
+from tomato.shared.tables import ModelPriceRow, ModelRow
 
 
 def usd(

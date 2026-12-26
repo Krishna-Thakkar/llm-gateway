@@ -6,8 +6,8 @@ from alembic import context
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tomato.control.tables import Base
 from tomato.shared.settings import get_settings
+from tomato.shared.tables import Base
 
 
 def migrate(connection: Connection) -> None:

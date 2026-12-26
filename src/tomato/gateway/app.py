@@ -18,6 +18,7 @@ from tomato.gateway.providers.registry import create_adapters
 from tomato.gateway.routing.breaker import Breakers
 from tomato.gateway.routing.executor import Executor
 from tomato.gateway.routing.latency import Latencies
+from tomato.gateway.trace_queue import TraceQueue
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 
@@ -38,16 +39,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.latencies = latencies
         app.state.limits = Limits(redis, settings)
         app.state.background = background
+        app.state.traces = TraceQueue(redis, settings)
         app.state.executor = Executor(adapters, breakers, latencies, background, settings)
         refreshing = [
             asyncio.create_task(app.state.config.run()),
             asyncio.create_task(breakers.run()),
             asyncio.create_task(app.state.limits.run()),
         ]
+        sending = asyncio.create_task(app.state.traces.run())
         yield
         for task in refreshing:
             task.cancel()
         await background.wait()
+        sending.cancel()
+        await app.state.traces.flush()
     await redis.aclose()
 
 

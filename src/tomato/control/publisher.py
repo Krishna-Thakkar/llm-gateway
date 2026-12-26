@@ -9,7 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tomato.control.tables import ApiKeyRow, ModelRow, TeamRow
 from tomato.shared.config import (
     CATALOG_KEY,
     CHANGED_CHANNEL,
@@ -20,6 +19,7 @@ from tomato.shared.config import (
     TeamConfig,
     api_key_key,
 )
+from tomato.shared.tables import ApiKeyRow, ModelRow, TeamRow
 
 log = logging.getLogger(__name__)
 
