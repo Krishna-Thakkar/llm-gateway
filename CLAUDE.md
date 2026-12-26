@@ -12,6 +12,7 @@ Keep this list current as targets are added to the `Makefile`.
 - `make dev`: start everything locally with mock providers
 - `make test`: unit and integration tests
 - `make lint`: ruff and TypeScript checks
+- `make types`: generate the TypeScript types of the admin API
 - `make load`: load test scenarios
 - `make verify URL=<url>`: run the live checks against a deployment
 

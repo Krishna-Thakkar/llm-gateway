@@ -1,13 +1,16 @@
 # The whole platform on one server. Only Caddy can be reached from outside.
 name: tomato
 
-x-python-service: &python-service
+x-python: &python
   image: tomato
   # Built by the migrate service.
   pull_policy: never
   restart: unless-stopped
   logging: &logging
     options: { max-size: 10m, max-file: "3" }
+
+x-python-service: &python-service
+  <<: *python
   healthcheck:
     test:
       - CMD
@@ -28,7 +31,8 @@ x-database-env: &database-env
 
 services:
   caddy:
-    image: caddy:2-alpine
+    image: tomato-web
+    build: ../web
     restart: unless-stopped
     logging: *logging
     ports: ["80:80", "443:443", "443:443/udp"]
@@ -76,11 +80,10 @@ services:
       redis: { condition: service_healthy }
 
   trace-worker:
-    <<: *python-service
+    <<: *python
     command: python -m tomato.workers.traces
     # Passes the signal to stop on to Python, which ignores it when it is the first process.
     init: true
-    healthcheck: { disable: true }
     environment: *database-env
     depends_on:
       migrate: { condition: service_completed_successfully }

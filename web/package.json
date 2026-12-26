@@ -1,0 +1,29 @@
+{
+  "name": "tomato-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-latin": "6.0.0",
+    "@tanstack/react-query": "5.108.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-is": "^19.3.1",
+    "react-router": "8.5.5",
+    "recharts": "3.11.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  },
+  "packageManager": "pnpm@11.1.2"
+}

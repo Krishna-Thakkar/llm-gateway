@@ -12,4 +12,20 @@
 	handle /api/* {
 		reverse_proxy control:8000
 	}
+	# Everything else is the admin UI.
+	handle {
+		root * /srv
+		encode zstd gzip
+		header {
+			Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy same-origin
+		}
+		# These files have a hash in their name, so a new version has a new address.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Pages exist only in the browser, so every other address gets the same file.
+		try_files {path} /index.html
+		file_server
+	}
 }

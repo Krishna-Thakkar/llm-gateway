@@ -1,0 +1,72 @@
+/* Colours, type and the few styles that Tailwind classes cannot express. */
+@import "tailwindcss";
+/* Anek is drawn for Latin and nine Indian scripts, and has the rupee sign and digits of equal width. */
+@import "@fontsource-variable/anek-latin/standard.css";
+
+@theme static {
+  --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+  --color-ink: #2c2e33;
+  --color-muted: #666a73;
+  --color-line: #e2e3e8;
+  --color-wash: #f7f7f9;
+  /* The accent. Dark text on it, because white would be too faint. */
+  --color-coral: #ffa794;
+  --color-coral-deep: #ff937c;
+  --color-coral-wash: #fff0ec;
+  --color-failed: #b3261e;
+  /* Chart lines, checked for contrast and colour blindness. */
+  --color-p50: #3f6fb5;
+  --color-p95: #e0634a;
+}
+
+@layer base {
+  body {
+    @apply bg-white font-sans text-[15px] leading-snug text-ink;
+  }
+
+  h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+
+  h2 {
+    @apply text-base font-semibold;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /* Numbers in a column line up digit by digit. */
+  table,
+  dd {
+    font-variant-numeric: tabular-nums;
+  }
+
+  th {
+    @apply border-b border-line py-2 pr-4 text-left text-sm font-medium whitespace-nowrap text-muted;
+  }
+
+  td {
+    @apply border-b border-line py-2 pr-4 align-top;
+  }
+
+  th.number,
+  td.number {
+    @apply text-right whitespace-nowrap;
+  }
+
+  th:last-child,
+  td:last-child {
+    @apply pr-0;
+  }
+
+  dialog::backdrop {
+    background: rgb(44 46 51 / 0.35);
+  }
+}

@@ -1,4 +1,4 @@
-.PHONY: dev stop test-stores test lint verify
+.PHONY: dev stop test-stores test lint types verify
 DEV = POSTGRES_PASSWORD=dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
@@ -14,9 +14,16 @@ test-stores: ## Throwaway Redis and Postgres for the tests
 test: test-stores ## Unit, integration and contract tests
 	uv run --locked pytest -q
 
-lint: ## Python checks
+lint: ## Python and TypeScript checks
 	uv run --locked ruff check
 	uv run --locked ruff format --check
+	cd web && pnpm install --frozen-lockfile --silent && pnpm check
+
+types: ## Generate the types of the web app from the control plane's API
+	uv run --locked python -c "import json; from tomato.control.app import app; \
+		print(json.dumps(app.openapi()))" > web/openapi.json
+	cd web && pnpm dlx openapi-typescript@7.13.0 openapi.json -o src/schema.d.ts
+	rm web/openapi.json
 
 verify: ## Check a running deployment: make verify URL=https://example.com
 	uv run --locked python scripts/verify_live.py $(URL)
