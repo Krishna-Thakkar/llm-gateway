@@ -44,7 +44,8 @@ flowchart LR
     cp --> pg[(Postgres)]
     cp -->|publishes config| redis
     redis --> tw[Trace worker] --> pg
-    pg <--> jw[Job worker<br/>evals]
+    pg <--> jw[Job worker<br/>evals, shadow traffic]
+    redis -->|copied requests| jw
     jw -->|/v1| gw
 ```
 
@@ -266,7 +267,7 @@ Rejecting whenever the estimate does not fit would refuse the first request of a
 - Failed attempts and requests without an answer cost nothing.
 - A caller who leaves early pays for the prompt and for what had arrived. The gateway estimates it at 4 bytes per token.
 - Cache hits cost nothing and report zero usage.
-- Eval calls are billed to an internal team named Evals, with a budget of its own. Shadow calls are billed to the internal platform team.
+- Eval calls are billed to an internal team named Evals and shadow calls to one named Shadow. Each has a budget of its own.
 
 **Errors**
 

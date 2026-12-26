@@ -39,6 +39,7 @@ flowchart TB
     cp --> redis
     cp --> pg
     redis --> tw --> pg
+    redis --> jw
     jw <--> pg
 ```
 
