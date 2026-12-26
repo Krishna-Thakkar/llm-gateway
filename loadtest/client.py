@@ -32,6 +32,8 @@ STREAMS_PER_PROCESS = 100
 # together again and again, because all answers take equally long.
 SPREAD_SECONDS = 2
 TIMEOUT_SECONDS = 60
+# The pause that the gateway asks for when it refuses a request.
+RETRY_SECONDS = 1
 # One message in this many holds a phone number.
 PRIVATE_EVERY = 10
 
@@ -89,6 +91,8 @@ async def keep_open(
     await asyncio.sleep(random.uniform(0, SPREAD_SECONDS))
     while time.time() < until:
         samples.append(await send(session, url, key) | {"burst": False})
+        if not samples[-1]["ok"]:
+            await asyncio.sleep(RETRY_SECONDS)
     return samples
 
 
