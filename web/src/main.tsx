@@ -21,6 +21,9 @@ import { PlaygroundPage } from "./pages/playground";
 import { PromptPage } from "./pages/prompt";
 import { PromptsPage } from "./pages/prompts";
 import { RefundsPage } from "./pages/refunds";
+import { RoutePage } from "./pages/route";
+import { RoutesPage } from "./pages/routes";
+import { ShadowPage } from "./pages/shadow";
 import { TeamPage } from "./pages/team";
 import { TeamsPage } from "./pages/teams";
 import { TracePage } from "./pages/trace";
@@ -57,6 +60,8 @@ const PAGES = [
   { path: "/", name: "Overview" },
   { path: "/traces", name: "Traces" },
   { path: "/teams", name: "Teams" },
+  { path: "/routes", name: "Routes" },
+  { path: "/shadow", name: "Shadow" },
   { path: "/prompts", name: "Prompts" },
   { path: "/evals", name: "Evals" },
   { path: "/playground", name: "Playground" },
@@ -89,7 +94,7 @@ function Menu({ user }: { user: User }) {
             to={path}
             end={path === "/"}
             className={({ isActive }) =>
-              `rounded-md px-2.5 py-1.5 ${isActive ? "bg-coral-wash font-medium" : "hover:bg-wash"}`
+              `rounded-md px-2.5 py-1.5 whitespace-nowrap ${isActive ? "bg-coral-wash font-medium" : "hover:bg-wash"}`
             }
           >
             {name}
@@ -131,6 +136,9 @@ function App() {
             <Route path="traces/:id" element={<TracePage />} />
             <Route path="teams" element={<TeamsPage />} />
             <Route path="teams/:id" element={<TeamPage />} />
+            <Route path="routes" element={<RoutesPage />} />
+            <Route path="routes/:id" element={<RoutePage />} />
+            <Route path="shadow" element={<ShadowPage />} />
             <Route path="prompts" element={<PromptsPage />} />
             <Route path="prompts/:name" element={<PromptPage />} />
             <Route path="evals" element={<EvalsPage />} />

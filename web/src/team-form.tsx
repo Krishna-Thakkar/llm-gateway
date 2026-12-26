@@ -2,10 +2,20 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, type Team, type TeamInput, api } from "./api";
+import { type Team, type TeamInput, api, errorAbout } from "./api";
 import { Area, Button, Checkbox, Field, Select } from "./ui";
 
 const POLICIES = ["cheapest", "fastest", "best_quality"];
+
+// The fields that show their own error.
+const FIELDS = [
+  "name",
+  "monthly_budget_inr",
+  "monthly_token_budget",
+  "blocked_topics",
+  "cache_threshold",
+  "cache_ttl_seconds",
+];
 
 /** Viewers see the same form, but cannot use it. */
 export function TeamForm(props: {
@@ -46,13 +56,7 @@ export function TeamForm(props: {
       props.onSaved(saved);
     },
   });
-  /** The error for one field, or for the whole form if it is about no field. */
-  function errorOf(field: string | null): string | null {
-    const error = save.error;
-    if (!error) return null;
-    const about = error instanceof ApiError ? error.field?.split(".")[0] : undefined;
-    return (about ?? null) === field ? error.message : null;
-  }
+  const errorOf = (field: string) => errorAbout(save.error, field);
   return (
     <form
       className="space-y-4"
@@ -150,9 +154,9 @@ export function TeamForm(props: {
           />
         </div>
       )}
-      {errorOf(null) && (
+      {save.error && !FIELDS.some(errorOf) && (
         <p role="alert" className="text-failed">
-          {errorOf(null)}
+          {save.error.message}
         </p>
       )}
       {!readOnly && (

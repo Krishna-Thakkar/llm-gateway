@@ -101,6 +101,33 @@ export function PageHeader({ title, children }: { title: ReactNode; children?: R
   );
 }
 
+const RANGES = {
+  "1h": "1 hour",
+  "24h": "24 hours",
+  "7d": "7 days",
+  today: "Today",
+  yesterday: "Yesterday",
+};
+
+/** The choice of a period, for pages with numbers. */
+export function Period(props: { range: string; onChange: (range: string) => void }) {
+  return (
+    <div role="group" aria-label="Period" className="flex rounded-md border border-line p-0.5">
+      {Object.entries(RANGES).map(([value, name]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={props.range === value}
+          onClick={() => props.onChange(value)}
+          className={`rounded-sm px-2.5 py-1 ${props.range === value ? "bg-coral-wash font-medium" : "hover:bg-wash"}`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** What stands in for a page that is still loading or could not be loaded. */
 export function Pending({ error, retry }: { error: Error | null; retry: () => void }) {
   if (!error) {

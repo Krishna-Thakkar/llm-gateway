@@ -176,6 +176,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Models
+         * @description Every model in use, with the prices of today.
+         */
+        get: operations["list_models_api_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Routes
+         * @description The routes of all teams except test teams.
+         */
+        get: operations["list_routes_api_routes_get"];
+        put?: never;
+        /**
+         * Create Route
+         * @description Give a team another route.
+         */
+        post: operations["create_route_api_routes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/routes/{route_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Route
+         * @description One route.
+         */
+        get: operations["show_route_api_routes__route_id__get"];
+        /**
+         * Update Route
+         * @description Replace the settings of a route.
+         */
+        put: operations["update_route_api_routes__route_id__put"];
+        post?: never;
+        /**
+         * Delete Route
+         * @description Remove a route. From then on its name is an unknown model name.
+         */
+        delete: operations["delete_route_api_routes__route_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prompts": {
         parameters: {
             query?: never;
@@ -408,6 +480,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ab-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ab Reports
+         * @description Every A/B test that is running.
+         */
+        get: operations["list_ab_reports_api_ab_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shadow-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Shadow Reports
+         * @description Every candidate that got copies in a period, the busiest first.
+         */
+        get: operations["list_shadow_reports_api_shadow_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playground/key": {
         parameters: {
             query?: never;
@@ -432,6 +544,55 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AbInput
+         * @description An A/B test. Changing it starts a new report.
+         */
+        AbInput: {
+            /** Prompt */
+            prompt?: string | null;
+            /** Variants */
+            variants: components["schemas"]["VariantInput"][];
+        };
+        /**
+         * AbReport
+         * @description An A/B test since it was started or last changed.
+         */
+        AbReport: {
+            /**
+             * Route Id
+             * Format: uuid
+             */
+            route_id: string;
+            /** Team */
+            team: string;
+            /** Route */
+            route: string;
+            /** Prompt */
+            prompt: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Variants */
+            variants: components["schemas"]["VariantReport"][];
+        };
+        /**
+         * AbTest
+         * @description Splits the traffic of a route between variants.
+         */
+        AbTest: {
+            /** Prompt */
+            prompt?: string | null;
+            /** Variants */
+            variants: components["schemas"]["Variant"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
         /**
          * AnswerView
          * @description One answer.
@@ -560,6 +721,25 @@ export interface components {
             /** Items */
             items: components["schemas"]["DatasetItem"][];
         };
+        /**
+         * Feedback
+         * @description What a caller thought of an answer.
+         */
+        Feedback: {
+            /** Team Id */
+            team_id: string;
+            /** Trace Id */
+            trace_id: string;
+            /** Score */
+            score: number;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -630,6 +810,24 @@ export interface components {
             p50: number | null;
         };
         /**
+         * ModelView
+         * @description A model in use. Prices are in USD per million tokens.
+         */
+        ModelView: {
+            /** Name */
+            name: string;
+            /** Provider */
+            provider: string;
+            /** Quality Score */
+            quality_score: number;
+            /** Default Ttft Ms */
+            default_ttft_ms: number;
+            /** Input */
+            input: string;
+            /** Output */
+            output: string;
+        };
+        /**
          * NewKey
          * @description A key that was just created. This is the only time it can be read.
          */
@@ -641,6 +839,28 @@ export interface components {
             id: string;
             /** Api Key */
             api_key: string;
+        };
+        /**
+         * NewRouteInput
+         * @description A new route. Its name is what callers send as the model, so it never changes.
+         */
+        NewRouteInput: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "cheapest" | "fastest" | "best_quality";
+            /** Candidates */
+            candidates: string[];
+            ab: components["schemas"]["AbInput"] | null;
+            shadow: components["schemas"]["ShadowInput"] | null;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Name */
+            name: string;
         };
         /**
          * Overview
@@ -687,6 +907,24 @@ export interface components {
             /** Models */
             models: components["schemas"]["ModelLoad"][];
             queue: components["schemas"]["TraceQueue"];
+        };
+        /**
+         * Pair
+         * @description Two answers to one request.
+         */
+        Pair: {
+            /** Trace Id */
+            trace_id: string;
+            /** Candidate Trace Id */
+            candidate_trace_id: string;
+            /** Similarity */
+            similarity: number;
+            /** Input */
+            input: string | null;
+            /** Output */
+            output: string | null;
+            /** Candidate Output */
+            candidate_output: string | null;
         };
         /**
          * Percentiles
@@ -798,6 +1036,54 @@ export interface components {
             production_version: number | null;
             /** Versions */
             versions: components["schemas"]["VersionView"][];
+        };
+        /**
+         * RouteDetails
+         * @description A route with everything the UI shows about it.
+         */
+        RouteDetails: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Team */
+            team: string;
+            /** Name */
+            name: string;
+            /** Is Default */
+            is_default: boolean;
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "cheapest" | "fastest" | "best_quality";
+            /** Candidates */
+            candidates: string[];
+            /** Order */
+            order: string[];
+            ab: components["schemas"]["AbTest"] | null;
+            shadow: components["schemas"]["Shadow"] | null;
+        };
+        /**
+         * RouteInput
+         * @description What an admin can choose. No candidates means every model.
+         */
+        RouteInput: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "cheapest" | "fastest" | "best_quality";
+            /** Candidates */
+            candidates: string[];
+            ab: components["schemas"]["AbInput"] | null;
+            shadow: components["schemas"]["ShadowInput"] | null;
         };
         /**
          * RouteView
@@ -912,6 +1198,65 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+        };
+        /**
+         * Shadow
+         * @description A model that answers a copy of some requests after the caller has the real answer.
+         */
+        Shadow: {
+            /** Model */
+            model: string;
+            /** Percent */
+            percent: number;
+        };
+        /**
+         * ShadowInput
+         * @description A model to try out, and how many of 100 requests are copied for it.
+         */
+        ShadowInput: {
+            /** Model */
+            model: string;
+            /** Percent */
+            percent: number;
+        };
+        /**
+         * ShadowReport
+         * @description What a candidate did with the requests of a route.
+         */
+        ShadowReport: {
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Team */
+            team: string;
+            /** Route */
+            route: string;
+            /** Model */
+            model: string;
+            /** Pairs */
+            pairs: number;
+            /** Failed */
+            failed: number;
+            /** Similarity */
+            similarity: number | null;
+            primary: components["schemas"]["SideReport"];
+            candidate: components["schemas"]["SideReport"];
+            /** Most Different */
+            most_different: components["schemas"]["Pair"][];
+        };
+        /**
+         * SideReport
+         * @description How long one of two models took for the same requests, and what it cost.
+         */
+        SideReport: {
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+            /** Average Cost Micro Inr */
+            average_cost_micro_inr: number | null;
         };
         /**
          * TeamInput
@@ -1035,6 +1380,126 @@ export interface components {
             cost_micro_inr: number;
         };
         /**
+         * TraceDetails
+         * @description A trace with what the caller thought of the answer.
+         */
+        TraceDetails: {
+            /** Id */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Team Id */
+            team_id: string;
+            /** Key Id */
+            key_id: string;
+            /** Session Id */
+            session_id?: string | null;
+            /** Requested Model */
+            requested_model?: string | null;
+            /** Prompt Name */
+            prompt_name?: string | null;
+            /** Prompt Version */
+            prompt_version?: number | null;
+            /** Input */
+            input?: string | null;
+            /** Output */
+            output?: string | null;
+            /**
+             * Redacted
+             * @default []
+             */
+            redacted: string[];
+            /** Topic Check */
+            topic_check?: ("passed" | "blocked" | "failed") | null;
+            /**
+             * Repaired
+             * @default false
+             */
+            repaired: boolean;
+            /** Cache */
+            cache?: ("hit" | "miss" | "skip") | null;
+            /** Cache Similarity */
+            cache_similarity?: number | null;
+            /** Cache Trace Id */
+            cache_trace_id?: string | null;
+            /**
+             * Saved Micro Inr
+             * @default 0
+             */
+            saved_micro_inr: number;
+            /** Route */
+            route?: string | null;
+            /** Policy */
+            policy?: string | null;
+            /** Variant */
+            variant?: string | null;
+            /** Provider */
+            provider?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Fallback
+             * @default false
+             */
+            fallback: boolean;
+            /**
+             * Stream
+             * @default false
+             */
+            stream: boolean;
+            /** Status */
+            status: number;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Attempts
+             * @default []
+             */
+            attempts: components["schemas"]["TraceAttempt"][];
+            /**
+             * Skipped
+             * @default []
+             */
+            skipped: string[];
+            /**
+             * Prompt Tokens
+             * @default 0
+             */
+            prompt_tokens: number;
+            /**
+             * Completion Tokens
+             * @default 0
+             */
+            completion_tokens: number;
+            /**
+             * Cached Tokens
+             * @default 0
+             */
+            cached_tokens: number;
+            /**
+             * Usage Estimated
+             * @default false
+             */
+            usage_estimated: boolean;
+            /**
+             * Cost Micro Inr
+             * @default 0
+             */
+            cost_micro_inr: number;
+            /** First Token Ms */
+            first_token_ms?: number | null;
+            /** Total Ms */
+            total_ms: number;
+            /** Overhead Ms */
+            overhead_ms: number;
+            /** Team Name */
+            team_name: string | null;
+            feedback: components["schemas"]["Feedback"] | null;
+        };
+        /**
          * TraceQueue
          * @description Traces that are not in the database yet, and those that were given up.
          */
@@ -1101,6 +1566,8 @@ export interface components {
             route?: string | null;
             /** Policy */
             policy?: string | null;
+            /** Variant */
+            variant?: string | null;
             /** Provider */
             provider?: string | null;
             /** Model */
@@ -1198,6 +1665,76 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Variant
+         * @description One side of an A/B test: a model, a version of the prompt, or both.
+         */
+        Variant: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+            /** Model */
+            model?: string | null;
+            /** Prompt Version */
+            prompt_version?: number | null;
+        };
+        /**
+         * VariantInput
+         * @description One side of an A/B test.
+         */
+        VariantInput: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+            /** Model */
+            model?: string | null;
+            /** Prompt Version */
+            prompt_version?: number | null;
+        };
+        /**
+         * VariantReport
+         * @description How one side of a test does. Times are in milliseconds until the whole answer.
+         */
+        VariantReport: {
+            /** Name */
+            name: string;
+            /** Share */
+            share: number;
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: number | null;
+            /**
+             * Requests
+             * @default 0
+             */
+            requests: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Fallbacks
+             * @default 0
+             */
+            fallbacks: number;
+            /** P50 */
+            p50?: number | null;
+            /** P95 */
+            p95?: number | null;
+            /** Average Cost Micro Inr */
+            average_cost_micro_inr?: number | null;
+            /**
+             * Feedback
+             * @default 0
+             */
+            feedback: number;
+            /** Score */
+            score?: number | null;
         };
         /**
          * VersionInput
@@ -1561,6 +2098,174 @@ export interface operations {
             };
         };
     };
+    list_models_api_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelView"][];
+                };
+            };
+        };
+    };
+    list_routes_api_routes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetails"][];
+                };
+            };
+        };
+    };
+    create_route_api_routes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRouteInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_route_api_routes__route_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_route_api_routes__route_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_route_api_routes__route_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_prompts_api_prompts_get: {
         parameters: {
             query?: never;
@@ -1907,7 +2612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TraceView"];
+                    "application/json": components["schemas"]["TraceDetails"];
                 };
             };
             /** @description Validation Error */
@@ -1968,6 +2673,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BreakerView"][];
+                };
+            };
+        };
+    };
+    list_ab_reports_api_ab_reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbReport"][];
+                };
+            };
+        };
+    };
+    list_shadow_reports_api_shadow_reports_get: {
+        parameters: {
+            query?: {
+                range?: "1h" | "24h" | "7d" | "today" | "yesterday";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowReport"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

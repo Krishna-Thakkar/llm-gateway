@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ApiError, type PlaygroundKey, type Trace, api } from "../api";
-import { type ChatHeaders, sendChat } from "../chat";
+import { type ChatHeaders, sendChat, sendFeedback } from "../chat";
 import { Timeline } from "../route";
 import { Area, Button, Checkbox, PageHeader, Pending, Select } from "../ui";
 
@@ -140,6 +140,9 @@ function Playground({ apiKey }: { apiKey: string }) {
             <h2 className="mb-2">{headers?.model ? `Answer from ${headers.cached ? "the cache, by " : ""}${headers.model}` : "No answer"}</h2>
             <p className="whitespace-pre-wrap">{answer}</p>
             {chat.error && <p className="mt-2 text-failed">{chat.error.message}</p>}
+            {chat.isSuccess && headers?.traceId && (
+              <Rating key={headers.traceId} apiKey={apiKey} traceId={headers.traceId} />
+            )}
           </section>
         )}
         {trace.data && (
@@ -154,6 +157,23 @@ function Playground({ apiKey }: { apiKey: string }) {
           </section>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Say what the answer was worth. A/B tests compare these scores. */
+function Rating({ apiKey, traceId }: { apiKey: string; traceId: string }) {
+  const rate = useMutation({ mutationFn: (score: number) => sendFeedback(apiKey, traceId, score) });
+  if (rate.isSuccess) return <p className="mt-3 text-sm text-muted">Thank you. The trace has it.</p>;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <Button disabled={rate.isPending} onClick={() => rate.mutate(1)}>
+        Good answer
+      </Button>
+      <Button disabled={rate.isPending} onClick={() => rate.mutate(0)}>
+        Bad answer
+      </Button>
+      {rate.error && <span className="text-failed">{rate.error.message}</span>}
     </div>
   );
 }

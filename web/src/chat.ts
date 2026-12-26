@@ -56,6 +56,16 @@ export async function sendChat(
   }
 }
 
+/** Attach a score to an answer, from 0 for bad to 1 for good. */
+export async function sendFeedback(key: string, traceId: string, score: number): Promise<void> {
+  const response = await fetch("/v1/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({ trace_id: traceId, score }),
+  });
+  if (!response.ok) throw await toError(response);
+}
+
 /** The JSON events of a stream. One event can arrive in several pieces. */
 export async function* readEvents(response: Response) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();

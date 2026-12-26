@@ -21,6 +21,13 @@ export type DatasetInput = Schemas["DatasetInput"];
 export type EvalRun = Schemas["RunView"];
 export type EvalReport = Schemas["RunReport"];
 export type RunInput = Schemas["RunInput"];
+export type Model = Schemas["ModelView"];
+export type RouteDetails = Schemas["RouteDetails"];
+export type RouteInput = Schemas["RouteInput"];
+export type NewRouteInput = Schemas["NewRouteInput"];
+export type AbReport = Schemas["AbReport"];
+export type ShadowReport = Schemas["ShadowReport"];
+export type TraceDetails = Schemas["TraceDetails"];
 
 /** An answer that is not a success, with the field it is about if there is one. */
 export class ApiError extends Error {
@@ -58,6 +65,13 @@ export async function toError(response: Response): Promise<ApiError> {
   const error = body?.error;
   const message = error?.message ?? `The server answered with status ${response.status}.`;
   return new ApiError(response.status, message, error?.code, error?.param);
+}
+
+/** The error if it is about this field of a form, without the name of the field in front. */
+export function errorAbout(error: Error | null, field: string): string | null {
+  const path = error instanceof ApiError ? error.field : null;
+  if (!error || path?.split(".")[0] !== field) return null;
+  return error.message.replace(`${path}: `, "");
 }
 
 /** A path with the parameters that have a value. */

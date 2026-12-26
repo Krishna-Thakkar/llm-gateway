@@ -3,17 +3,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { type Breaker, type Overview, api } from "../api";
+import { BreakerState } from "../breaker";
 import { LatencyChart, RequestChart } from "../charts";
 import { count, inr, ms, percent } from "../format";
-import { Empty, PageHeader, Pending } from "../ui";
+import { Empty, PageHeader, Pending, Period } from "../ui";
 
-const RANGES = {
-  "1h": "1 hour",
-  "24h": "24 hours",
-  "7d": "7 days",
-  today: "Today",
-  yesterday: "Yesterday",
-};
 const REFRESH_MS = 5000;
 
 /** The whole page. It refreshes by itself. */
@@ -35,19 +29,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title="Overview">
-        <div role="group" aria-label="Period" className="flex rounded-md border border-line p-0.5">
-          {Object.entries(RANGES).map(([value, name]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={range === value}
-              onClick={() => setParams({ range: value }, { replace: true })}
-              className={`rounded-sm px-2.5 py-1 ${range === value ? "bg-coral-wash font-medium" : "hover:bg-wash"}`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <Period range={range} onChange={(value) => setParams({ range: value }, { replace: true })} />
       </PageHeader>
       {data ? (
         <>
@@ -156,8 +138,6 @@ function Spend({ data }: { data: Overview }) {
   );
 }
 
-const STATES = { closed: "Healthy", open: "Paused", testing: "Testing" };
-
 /** Every model with its load, and whether its circuit breaker lets requests through. */
 function Models({ data, breakers }: { data: Overview; breakers: Breaker[] }) {
   const load = new Map(data.models.map((model) => [model.model, model]));
@@ -183,11 +163,8 @@ function Models({ data, breakers }: { data: Overview; breakers: Breaker[] }) {
               return (
                 <tr key={breaker.model}>
                   <td className="whitespace-nowrap">{breaker.model}</td>
-                  <td
-                    className={`whitespace-nowrap ${breaker.state === "closed" ? "text-muted" : "text-failed"}`}
-                  >
-                    {STATES[breaker.state]}
-                    {breaker.state === "open" && ` for ${Math.ceil(breaker.retry_seconds ?? 0)} s`}
+                  <td>
+                    <BreakerState breaker={breaker} />
                   </td>
                   <td className="number">{count(model?.requests ?? 0)}</td>
                   <td className="number">{ms(model?.p50)}</td>

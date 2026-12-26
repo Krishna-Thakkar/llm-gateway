@@ -3,8 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { type Trace, api } from "../api";
-import { count, fullMoment, inr, ms } from "../format";
+import { type Trace, type TraceDetails, api } from "../api";
+import { count, fullMoment, inr, ms, percent } from "../format";
 import { Outcome, Timeline } from "../route";
 import { PageHeader, Pending } from "../ui";
 
@@ -13,7 +13,7 @@ export function TracePage() {
   const { id } = useParams();
   const trace = useQuery({
     queryKey: ["trace", id],
-    queryFn: () => api<Trace>(`/api/traces/${id}`),
+    queryFn: () => api<TraceDetails>(`/api/traces/${id}`),
   });
   if (!trace.data) return <Pending error={trace.error} retry={trace.refetch} />;
   return (
@@ -60,7 +60,7 @@ const TOPIC_CHECKS = {
 const CACHE_RESULTS = { hit: "Hit", miss: "Miss", skip: "Not used for this request" };
 
 /** Names and values. Rows without a value are left out. */
-function Facts({ trace }: { trace: Trace }) {
+function Facts({ trace }: { trace: TraceDetails }) {
   const estimated = trace.usage_estimated ? " (estimated)" : "";
   const facts: [string, ReactNode][] = [
     ["Time", fullMoment(trace.created_at)],
@@ -80,11 +80,17 @@ function Facts({ trace }: { trace: Trace }) {
     ["Answered by", trace.model && `${trace.model} (${trace.provider})`],
     ["Route", trace.route?.replaceAll("_", " ")],
     ["Models ordered by", trace.policy?.replaceAll("_", " ")],
+    ["A/B variant", trace.variant],
     ["Streamed", trace.stream ? "Yes" : "No"],
     ["Personal data replaced", trace.redacted?.join(", ")],
     ["Blocked topics", trace.topic_check && TOPIC_CHECKS[trace.topic_check]],
     ["JSON answer", trace.repaired && "Did not match the schema, asked again"],
     ["Cache", trace.cache && CACHE_RESULTS[trace.cache]],
+    [
+      "Feedback",
+      trace.feedback &&
+        `${percent(trace.feedback.score, 1)}${trace.feedback.comment ? `, ${trace.feedback.comment}` : ""}`,
+    ],
     ["Prompt tokens", `${count(trace.prompt_tokens ?? 0)}${estimated}`],
     ["Answer tokens", `${count(trace.completion_tokens ?? 0)}${estimated}`],
     ["Tokens read from the provider's cache", count(trace.cached_tokens ?? 0)],

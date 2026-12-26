@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, type Prompt, type PromptMessage, api } from "./api";
+import { type Prompt, type PromptMessage, api, errorAbout } from "./api";
 import { Area, Button, Field, Select } from "./ui";
 
 const FIRST_MESSAGES: PromptMessage[] = [
@@ -32,7 +32,7 @@ export function PromptForm(props: {
       props.onSaved(saved);
     },
   });
-  const field = save.error instanceof ApiError ? save.error.field : null;
+  const nameError = errorAbout(save.error, "name");
   const change = (index: number, part: Partial<PromptMessage>) =>
     setMessages(messages.map((old, i) => (i === index ? { ...old, ...part } : old)));
   return (
@@ -50,7 +50,7 @@ export function PromptForm(props: {
           required
           pattern="[a-z0-9][a-z0-9_\-]{0,63}"
           value={name}
-          error={field === "name" ? save.error?.message : null}
+          error={nameError}
           onChange={(event) => setName(event.target.value)}
         />
       )}
@@ -98,7 +98,7 @@ export function PromptForm(props: {
           </button>
         )}
       </div>
-      {save.error && field !== "name" && (
+      {save.error && !nameError && (
         <p role="alert" className="text-failed">
           {save.error.message}
         </p>
