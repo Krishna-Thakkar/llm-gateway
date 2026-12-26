@@ -150,7 +150,8 @@ def machine_text(results: Result) -> str:
     date = datetime.fromisoformat(results["date"])
     return (
         f"{results['cpu']}, {results['cores']} cores and {results['memory_gb']} GB for Docker "
-        f"({results['system']}), {results['gateway_workers']} gateway workers, "
+        f"({results['system']}), {results['free_memory_gb']} GB of it free after the start, "
+        f"{results['gateway_workers']} gateway workers, "
         f"{date.day} {date:%B %Y}, commit `{results['commit']}`"
     )
 

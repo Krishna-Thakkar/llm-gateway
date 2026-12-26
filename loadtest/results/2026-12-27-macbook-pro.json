@@ -1,0 +1,3305 @@
+{
+ "machine": "MacBook Pro",
+ "cpu": "Apple M4 Pro",
+ "cores": 12,
+ "memory_gb": 8.2,
+ "system": "Docker Desktop",
+ "date": "2026-12-27T02:46+05:30",
+ "commit": "b611b45",
+ "gateway_workers": 2,
+ "streams_50": {
+  "direct": {
+   "streams": 50,
+   "seconds": 15.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 24.3,
+   "client_delay_ms": {
+    "p50": 0.9,
+    "p95": 2.5,
+    "p99": 3.5
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 319.8,
+     "p95": 325.1,
+     "p99": 325.5
+    },
+    "total_ms": {
+     "p50": 2042.7,
+     "p95": 2064.2,
+     "p99": 2064.8
+    },
+    "gateway_overhead_ms": null
+   },
+   "steady": {
+    "requests": 313,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.2,
+     "p95": 305.7,
+     "p99": 310.7
+    },
+    "total_ms": {
+     "p50": 2046.0,
+     "p95": 2072.2,
+     "p99": 2078.8
+    },
+    "gateway_overhead_ms": null
+   },
+   "first_half": {
+    "requests": 134,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.5,
+     "p95": 306.0,
+     "p99": 309.2
+    },
+    "total_ms": {
+     "p50": 2033.4,
+     "p95": 2056.0,
+     "p99": 2062.5
+    },
+    "gateway_overhead_ms": null
+   },
+   "second_half": {
+    "requests": 179,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.1,
+     "p95": 304.9,
+     "p99": 310.7
+    },
+    "total_ms": {
+     "p50": 2053.3,
+     "p95": 2074.1,
+     "p99": 2079.5
+    },
+    "gateway_overhead_ms": null
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.8,
+     "cpu_percent_max": 13.8,
+     "memory_mb": 87
+    },
+    "caddy": {
+     "cpu_percent": 0.0,
+     "cpu_percent_max": 0.2,
+     "memory_mb": 23
+    },
+    "control": {
+     "cpu_percent": 1.0,
+     "cpu_percent_max": 13.2,
+     "memory_mb": 100
+    },
+    "gateway": {
+     "cpu_percent": 1.2,
+     "cpu_percent_max": 13.8,
+     "memory_mb": 1591
+    },
+    "job-worker": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 1.1,
+     "memory_mb": 89
+    },
+    "mcp": {
+     "cpu_percent": 0.7,
+     "cpu_percent_max": 12.9,
+     "memory_mb": 73
+    },
+    "mockllm": {
+     "cpu_percent": 2.5,
+     "cpu_percent_max": 13.9,
+     "memory_mb": 53
+    },
+    "postgres": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 3.7,
+     "memory_mb": 33
+    },
+    "redis": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 9
+    },
+    "trace-worker": {
+     "cpu_percent": 0.2,
+     "cpu_percent_max": 0.4,
+     "memory_mb": 61
+    }
+   }
+  },
+  "gateway": {
+   "streams": 50,
+   "seconds": 60.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 25.0,
+   "client_delay_ms": {
+    "p50": 0.6,
+    "p95": 2.1,
+    "p99": 2.9
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 38,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 383.6,
+     "p95": 388.5,
+     "p99": 389.2
+    },
+    "total_ms": {
+     "p50": 2076.6,
+     "p95": 2092.3,
+     "p99": 2092.6
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.7,
+     "p95": 29.3,
+     "p99": 31.2
+    }
+   },
+   "steady": {
+    "requests": 1452,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 1274,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.7,
+     "p95": 309.3,
+     "p99": 311.2
+    },
+    "total_ms": {
+     "p50": 1995.2,
+     "p95": 2012.0,
+     "p99": 2017.2
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.2,
+     "p95": 5.7,
+     "p99": 7.3
+    }
+   },
+   "first_half": {
+    "requests": 699,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 614,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.3,
+     "p95": 308.5,
+     "p99": 310.1
+    },
+    "total_ms": {
+     "p50": 1996.1,
+     "p95": 2013.8,
+     "p99": 2019.4
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.0,
+     "p95": 5.0,
+     "p99": 6.3
+    }
+   },
+   "second_half": {
+    "requests": 753,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 660,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.1,
+     "p95": 309.9,
+     "p99": 311.4
+    },
+    "total_ms": {
+     "p50": 1994.5,
+     "p95": 2010.0,
+     "p99": 2013.5
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.3,
+     "p95": 6.2,
+     "p99": 7.8
+    }
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 12.4,
+     "memory_mb": 87
+    },
+    "caddy": {
+     "cpu_percent": 8.6,
+     "cpu_percent_max": 11.9,
+     "memory_mb": 33
+    },
+    "control": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 13.6,
+     "memory_mb": 110
+    },
+    "gateway": {
+     "cpu_percent": 19.2,
+     "cpu_percent_max": 35.8,
+     "memory_mb": 1631
+    },
+    "job-worker": {
+     "cpu_percent": 0.3,
+     "cpu_percent_max": 0.6,
+     "memory_mb": 85
+    },
+    "mcp": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 13.0,
+     "memory_mb": 73
+    },
+    "mockllm": {
+     "cpu_percent": 2.3,
+     "cpu_percent_max": 14.7,
+     "memory_mb": 43
+    },
+    "postgres": {
+     "cpu_percent": 1.2,
+     "cpu_percent_max": 4.4,
+     "memory_mb": 41
+    },
+    "redis": {
+     "cpu_percent": 2.0,
+     "cpu_percent_max": 3.3,
+     "memory_mb": 13
+    },
+    "trace-worker": {
+     "cpu_percent": 2.9,
+     "cpu_percent_max": 4.3,
+     "memory_mb": 61
+    }
+   }
+  }
+ },
+ "streams_100": {
+  "direct": {
+   "streams": 100,
+   "seconds": 15.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 48.2,
+   "client_delay_ms": {
+    "p50": 0.8,
+    "p95": 2.4,
+    "p99": 3.5
+   },
+   "burst": {
+    "requests": 100,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 341.8,
+     "p95": 344.2,
+     "p99": 345.4
+    },
+    "total_ms": {
+     "p50": 2092.4,
+     "p95": 2124.4,
+     "p99": 2124.8
+    },
+    "gateway_overhead_ms": null
+   },
+   "steady": {
+    "requests": 623,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.0,
+     "p95": 305.3,
+     "p99": 306.6
+    },
+    "total_ms": {
+     "p50": 2037.0,
+     "p95": 2084.7,
+     "p99": 2092.1
+    },
+    "gateway_overhead_ms": null
+   },
+   "first_half": {
+    "requests": 255,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 301.9,
+     "p95": 305.4,
+     "p99": 306.6
+    },
+    "total_ms": {
+     "p50": 2029.8,
+     "p95": 2044.7,
+     "p99": 2047.2
+    },
+    "gateway_overhead_ms": null
+   },
+   "second_half": {
+    "requests": 368,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.0,
+     "p95": 305.1,
+     "p99": 306.3
+    },
+    "total_ms": {
+     "p50": 2046.4,
+     "p95": 2088.7,
+     "p99": 2092.3
+    },
+    "gateway_overhead_ms": null
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.7,
+     "cpu_percent_max": 12.6,
+     "memory_mb": 86
+    },
+    "caddy": {
+     "cpu_percent": 0.0,
+     "cpu_percent_max": 0.3,
+     "memory_mb": 33
+    },
+    "control": {
+     "cpu_percent": 0.9,
+     "cpu_percent_max": 13.1,
+     "memory_mb": 103
+    },
+    "gateway": {
+     "cpu_percent": 1.2,
+     "cpu_percent_max": 12.9,
+     "memory_mb": 1606
+    },
+    "job-worker": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 84
+    },
+    "mcp": {
+     "cpu_percent": 0.7,
+     "cpu_percent_max": 13.1,
+     "memory_mb": 70
+    },
+    "mockllm": {
+     "cpu_percent": 3.3,
+     "cpu_percent_max": 12.6,
+     "memory_mb": 54
+    },
+    "postgres": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 1.4,
+     "memory_mb": 39
+    },
+    "redis": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 13
+    },
+    "trace-worker": {
+     "cpu_percent": 0.2,
+     "cpu_percent_max": 0.4,
+     "memory_mb": 61
+    }
+   }
+  },
+  "gateway": {
+   "streams": 100,
+   "seconds": 60.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 50.2,
+   "client_delay_ms": {
+    "p50": 0.4,
+    "p95": 1.9,
+    "p99": 2.5
+   },
+   "burst": {
+    "requests": 100,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 92,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 396.4,
+     "p95": 426.8,
+     "p99": 429.5
+    },
+    "total_ms": {
+     "p50": 2115.6,
+     "p95": 2138.7,
+     "p99": 2141.3
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.7,
+     "p95": 9.1,
+     "p99": 16.4
+    }
+   },
+   "steady": {
+    "requests": 2910,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 2585,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.5,
+     "p95": 309.0,
+     "p99": 312.1
+    },
+    "total_ms": {
+     "p50": 1985.7,
+     "p95": 1995.4,
+     "p99": 2001.9
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.1,
+     "p95": 6.0,
+     "p99": 8.3
+    }
+   },
+   "first_half": {
+    "requests": 1404,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 1248,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.4,
+     "p95": 308.8,
+     "p99": 311.8
+    },
+    "total_ms": {
+     "p50": 1985.0,
+     "p95": 1994.9,
+     "p99": 2000.5
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.0,
+     "p95": 5.5,
+     "p99": 7.6
+    }
+   },
+   "second_half": {
+    "requests": 1506,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 1337,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.6,
+     "p95": 309.2,
+     "p99": 312.6
+    },
+    "total_ms": {
+     "p50": 1986.3,
+     "p95": 1996.2,
+     "p99": 2003.5
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.2,
+     "p95": 6.2,
+     "p99": 9.0
+    }
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 12.9,
+     "memory_mb": 85
+    },
+    "caddy": {
+     "cpu_percent": 13.4,
+     "cpu_percent_max": 21.2,
+     "memory_mb": 46
+    },
+    "control": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 12.5,
+     "memory_mb": 103
+    },
+    "gateway": {
+     "cpu_percent": 30.5,
+     "cpu_percent_max": 45.7,
+     "memory_mb": 1636
+    },
+    "job-worker": {
+     "cpu_percent": 0.3,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 83
+    },
+    "mcp": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 13.4,
+     "memory_mb": 69
+    },
+    "mockllm": {
+     "cpu_percent": 3.4,
+     "cpu_percent_max": 15.6,
+     "memory_mb": 44
+    },
+    "postgres": {
+     "cpu_percent": 1.7,
+     "cpu_percent_max": 4.3,
+     "memory_mb": 45
+    },
+    "redis": {
+     "cpu_percent": 3.5,
+     "cpu_percent_max": 7.4,
+     "memory_mb": 22
+    },
+    "trace-worker": {
+     "cpu_percent": 4.7,
+     "cpu_percent_max": 6.1,
+     "memory_mb": 61
+    }
+   }
+  }
+ },
+ "postgres_stops": {
+  "direct": {
+   "streams": 50,
+   "seconds": 15.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 24.4,
+   "client_delay_ms": {
+    "p50": 1.0,
+    "p95": 3.3,
+    "p99": 5.2
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 322.2,
+     "p95": 327.9,
+     "p99": 334.3
+    },
+    "total_ms": {
+     "p50": 2059.8,
+     "p95": 2086.4,
+     "p99": 2086.9
+    },
+    "gateway_overhead_ms": null
+   },
+   "steady": {
+    "requests": 313,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.1,
+     "p95": 304.7,
+     "p99": 306.4
+    },
+    "total_ms": {
+     "p50": 2043.3,
+     "p95": 2073.6,
+     "p99": 2089.5
+    },
+    "gateway_overhead_ms": null
+   },
+   "first_half": {
+    "requests": 125,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.3,
+     "p95": 305.0,
+     "p99": 305.9
+    },
+    "total_ms": {
+     "p50": 2038.4,
+     "p95": 2061.5,
+     "p99": 2068.0
+    },
+    "gateway_overhead_ms": null
+   },
+   "second_half": {
+    "requests": 188,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 301.9,
+     "p95": 304.6,
+     "p99": 306.5
+    },
+    "total_ms": {
+     "p50": 2053.1,
+     "p95": 2084.1,
+     "p99": 2091.2
+    },
+    "gateway_overhead_ms": null
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.1,
+     "cpu_percent_max": 0.2,
+     "memory_mb": 84
+    },
+    "caddy": {
+     "cpu_percent": 0.0,
+     "cpu_percent_max": 0.3,
+     "memory_mb": 46
+    },
+    "control": {
+     "cpu_percent": 0.8,
+     "cpu_percent_max": 12.6,
+     "memory_mb": 106
+    },
+    "gateway": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 1.2,
+     "memory_mb": 1592
+    },
+    "job-worker": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 83
+    },
+    "mcp": {
+     "cpu_percent": 0.1,
+     "cpu_percent_max": 0.2,
+     "memory_mb": 69
+    },
+    "mockllm": {
+     "cpu_percent": 2.6,
+     "cpu_percent_max": 16.0,
+     "memory_mb": 57
+    },
+    "postgres": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.8,
+     "memory_mb": 46
+    },
+    "redis": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.7,
+     "memory_mb": 21
+    },
+    "trace-worker": {
+     "cpu_percent": 0.2,
+     "cpu_percent_max": 0.6,
+     "memory_mb": 61
+    }
+   }
+  },
+  "gateway": {
+   "streams": 50,
+   "seconds": 60.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 25.0,
+   "client_delay_ms": {
+    "p50": 0.6,
+    "p95": 2.6,
+    "p99": 3.9
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 44,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 355.4,
+     "p95": 362.7,
+     "p99": 370.7
+    },
+    "total_ms": {
+     "p50": 2074.4,
+     "p95": 2078.2,
+     "p99": 2084.2
+    },
+    "gateway_overhead_ms": {
+     "p50": 4.0,
+     "p95": 12.5,
+     "p99": 13.5
+    }
+   },
+   "steady": {
+    "requests": 1449,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 1280,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.0,
+     "p95": 309.6,
+     "p99": 311.7
+    },
+    "total_ms": {
+     "p50": 1996.4,
+     "p95": 2013.1,
+     "p99": 2020.1
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.3,
+     "p95": 6.0,
+     "p99": 7.6
+    }
+   },
+   "first_half": {
+    "requests": 698,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 614,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.1,
+     "p95": 309.6,
+     "p99": 311.9
+    },
+    "total_ms": {
+     "p50": 1995.3,
+     "p95": 2010.7,
+     "p99": 2018.1
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.3,
+     "p95": 6.0,
+     "p99": 7.6
+    }
+   },
+   "second_half": {
+    "requests": 751,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 666,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 305.8,
+     "p95": 309.6,
+     "p99": 311.5
+    },
+    "total_ms": {
+     "p50": 1997.0,
+     "p95": 2013.8,
+     "p99": 2020.4
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.3,
+     "p95": 6.0,
+     "p99": 7.5
+    }
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.7,
+     "cpu_percent_max": 12.8,
+     "memory_mb": 85
+    },
+    "caddy": {
+     "cpu_percent": 8.5,
+     "cpu_percent_max": 13.2,
+     "memory_mb": 49
+    },
+    "control": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 13.3,
+     "memory_mb": 112
+    },
+    "gateway": {
+     "cpu_percent": 19.5,
+     "cpu_percent_max": 33.4,
+     "memory_mb": 1631
+    },
+    "job-worker": {
+     "cpu_percent": 0.3,
+     "cpu_percent_max": 1.1,
+     "memory_mb": 84
+    },
+    "mcp": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 13.6,
+     "memory_mb": 70
+    },
+    "mockllm": {
+     "cpu_percent": 2.3,
+     "cpu_percent_max": 14.9,
+     "memory_mb": 45
+    },
+    "postgres": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 1.8,
+     "memory_mb": 47
+    },
+    "redis": {
+     "cpu_percent": 2.0,
+     "cpu_percent_max": 4.9,
+     "memory_mb": 25
+    },
+    "trace-worker": {
+     "cpu_percent": 1.5,
+     "cpu_percent_max": 4.5,
+     "memory_mb": 62
+    }
+   }
+  },
+  "traces": {
+   "sent": 1501,
+   "saved": 1501,
+   "seconds_until_saved": 1
+  }
+ },
+ "climb": [
+  {
+   "direct": {
+    "streams": 200,
+    "seconds": 15.0,
+    "processes": 2,
+    "first_provider": "groq",
+    "requests_per_second": 96.5,
+    "client_delay_ms": {
+     "p50": 0.9,
+     "p95": 2.5,
+     "p99": 3.7
+    },
+    "burst": {
+     "requests": 200,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 358.2,
+      "p95": 380.0,
+      "p99": 381.3
+     },
+     "total_ms": {
+      "p50": 2130.1,
+      "p95": 2141.4,
+      "p99": 2142.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 1248,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.7,
+      "p95": 305.0,
+      "p99": 307.5
+     },
+     "total_ms": {
+      "p50": 2054.3,
+      "p95": 2076.5,
+      "p99": 2101.2
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 524,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.6,
+      "p95": 304.5,
+      "p99": 306.7
+     },
+     "total_ms": {
+      "p50": 2052.4,
+      "p95": 2075.4,
+      "p99": 2080.4
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 724,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.8,
+      "p95": 305.5,
+      "p99": 308.2
+     },
+     "total_ms": {
+      "p50": 2055.4,
+      "p95": 2078.1,
+      "p99": 2104.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 0.0,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 37
+     },
+     "control": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 13.4,
+      "memory_mb": 103
+     },
+     "gateway": {
+      "cpu_percent": 0.5,
+      "cpu_percent_max": 1.2,
+      "memory_mb": 1597
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.6,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 12.5,
+      "memory_mb": 69
+     },
+     "mockllm": {
+      "cpu_percent": 4.8,
+      "cpu_percent_max": 20.0,
+      "memory_mb": 46
+     },
+     "postgres": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.9,
+      "memory_mb": 52
+     },
+     "redis": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 4.6,
+      "memory_mb": 28
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 200,
+    "seconds": 20.0,
+    "processes": 2,
+    "first_provider": "groq",
+    "requests_per_second": 100.1,
+    "client_delay_ms": {
+     "p50": 0.4,
+     "p95": 2.0,
+     "p99": 3.0
+    },
+    "burst": {
+     "requests": 200,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 172,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 399.1,
+      "p95": 455.4,
+      "p99": 456.9
+     },
+     "total_ms": {
+      "p50": 2130.4,
+      "p95": 2190.2,
+      "p99": 2191.8
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.4,
+      "p95": 10.6,
+      "p99": 19.5
+     }
+    },
+    "steady": {
+     "requests": 1801,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1596,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.0,
+      "p95": 308.1,
+      "p99": 310.5
+     },
+     "total_ms": {
+      "p50": 1978.6,
+      "p95": 1988.1,
+      "p99": 1993.5
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.8,
+      "p95": 5.4,
+      "p99": 7.0
+     }
+    },
+    "first_half": {
+     "requests": 791,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 707,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.1,
+      "p95": 308.1,
+      "p99": 309.7
+     },
+     "total_ms": {
+      "p50": 1979.1,
+      "p95": 1987.6,
+      "p99": 1993.8
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.7,
+      "p95": 5.3,
+      "p99": 6.7
+     }
+    },
+    "second_half": {
+     "requests": 1010,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 889,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.0,
+      "p95": 308.3,
+      "p99": 310.6
+     },
+     "total_ms": {
+      "p50": 1978.1,
+      "p95": 1988.1,
+      "p99": 1992.2
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.8,
+      "p95": 5.5,
+      "p99": 7.1
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 13.7,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 19.4,
+      "cpu_percent_max": 46.9,
+      "memory_mb": 66
+     },
+     "control": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 13.1,
+      "memory_mb": 112
+     },
+     "gateway": {
+      "cpu_percent": 41.4,
+      "cpu_percent_max": 59.4,
+      "memory_mb": 1643
+     },
+     "job-worker": {
+      "cpu_percent": 0.2,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 4.5,
+      "cpu_percent_max": 19.2,
+      "memory_mb": 47
+     },
+     "postgres": {
+      "cpu_percent": 2.0,
+      "cpu_percent_max": 3.3,
+      "memory_mb": 52
+     },
+     "redis": {
+      "cpu_percent": 4.1,
+      "cpu_percent_max": 6.8,
+      "memory_mb": 29
+     },
+     "trace-worker": {
+      "cpu_percent": 6.0,
+      "cpu_percent_max": 10.0,
+      "memory_mb": 65
+     }
+    }
+   }
+  },
+  {
+   "direct": {
+    "streams": 300,
+    "seconds": 15.0,
+    "processes": 3,
+    "first_provider": "groq",
+    "requests_per_second": 147.8,
+    "client_delay_ms": {
+     "p50": 0.8,
+     "p95": 2.5,
+     "p99": 3.5
+    },
+    "burst": {
+     "requests": 300,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 348.8,
+      "p95": 353.1,
+      "p99": 355.0
+     },
+     "total_ms": {
+      "p50": 2096.5,
+      "p95": 2111.2,
+      "p99": 2114.0
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 1916,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.9,
+      "p95": 304.4,
+      "p99": 306.8
+     },
+     "total_ms": {
+      "p50": 2030.1,
+      "p95": 2062.9,
+      "p99": 2077.1
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 798,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.8,
+      "p95": 304.3,
+      "p99": 305.7
+     },
+     "total_ms": {
+      "p50": 2027.1,
+      "p95": 2064.1,
+      "p99": 2077.9
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 1118,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.1,
+      "p95": 304.5,
+      "p99": 307.5
+     },
+     "total_ms": {
+      "p50": 2033.0,
+      "p95": 2062.1,
+      "p99": 2074.9
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 13.2,
+      "memory_mb": 85
+     },
+     "caddy": {
+      "cpu_percent": 0.0,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 64
+     },
+     "control": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 112
+     },
+     "gateway": {
+      "cpu_percent": 1.1,
+      "cpu_percent_max": 13.6,
+      "memory_mb": 1601
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 5.4,
+      "cpu_percent_max": 10.0,
+      "memory_mb": 48
+     },
+     "postgres": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 11.2,
+      "memory_mb": 46
+     },
+     "redis": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 5.7,
+      "memory_mb": 32
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 64
+     }
+    }
+   },
+   "gateway": {
+    "streams": 300,
+    "seconds": 20.0,
+    "processes": 3,
+    "first_provider": "groq",
+    "requests_per_second": 150.5,
+    "client_delay_ms": {
+     "p50": 0.0,
+     "p95": 1.7,
+     "p99": 2.6
+    },
+    "burst": {
+     "requests": 300,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 261,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 442.6,
+      "p95": 506.8,
+      "p99": 508.6
+     },
+     "total_ms": {
+      "p50": 2148.9,
+      "p95": 2212.9,
+      "p99": 2214.3
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.4,
+      "p95": 9.8,
+      "p99": 13.6
+     }
+    },
+    "steady": {
+     "requests": 2702,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 2374,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.0,
+      "p95": 309.1,
+      "p99": 313.1
+     },
+     "total_ms": {
+      "p50": 1975.5,
+      "p95": 1984.0,
+      "p99": 1989.2
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.7,
+      "p95": 5.9,
+      "p99": 8.0
+     }
+    },
+    "first_half": {
+     "requests": 1194,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1055,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 304.8,
+      "p95": 308.5,
+      "p99": 312.7
+     },
+     "total_ms": {
+      "p50": 1974.8,
+      "p95": 1981.8,
+      "p99": 1984.8
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.5,
+      "p95": 5.4,
+      "p99": 7.9
+     }
+    },
+    "second_half": {
+     "requests": 1508,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1319,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.3,
+      "p95": 309.4,
+      "p99": 313.5
+     },
+     "total_ms": {
+      "p50": 1976.1,
+      "p95": 1985.7,
+      "p99": 1990.6
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.9,
+      "p95": 6.2,
+      "p99": 8.2
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 13.5,
+      "memory_mb": 88
+     },
+     "caddy": {
+      "cpu_percent": 27.9,
+      "cpu_percent_max": 47.3,
+      "memory_mb": 94
+     },
+     "control": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 13.7,
+      "memory_mb": 110
+     },
+     "gateway": {
+      "cpu_percent": 60.6,
+      "cpu_percent_max": 96.9,
+      "memory_mb": 1644
+     },
+     "job-worker": {
+      "cpu_percent": 0.2,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 13.1,
+      "memory_mb": 72
+     },
+     "mockllm": {
+      "cpu_percent": 6.3,
+      "cpu_percent_max": 11.3,
+      "memory_mb": 59
+     },
+     "postgres": {
+      "cpu_percent": 2.8,
+      "cpu_percent_max": 4.3,
+      "memory_mb": 53
+     },
+     "redis": {
+      "cpu_percent": 6.7,
+      "cpu_percent_max": 11.2,
+      "memory_mb": 39
+     },
+     "trace-worker": {
+      "cpu_percent": 8.7,
+      "cpu_percent_max": 15.1,
+      "memory_mb": 65
+     }
+    }
+   }
+  },
+  {
+   "direct": {
+    "streams": 400,
+    "seconds": 15.0,
+    "processes": 4,
+    "first_provider": "groq",
+    "requests_per_second": 196.1,
+    "client_delay_ms": {
+     "p50": 0.7,
+     "p95": 2.5,
+     "p99": 3.5
+    },
+    "burst": {
+     "requests": 400,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 370.4,
+      "p95": 379.9,
+      "p99": 380.2
+     },
+     "total_ms": {
+      "p50": 2102.2,
+      "p95": 2126.2,
+      "p99": 2126.7
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 2542,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.0,
+      "p95": 304.3,
+      "p99": 305.8
+     },
+     "total_ms": {
+      "p50": 2021.9,
+      "p95": 2056.2,
+      "p99": 2093.0
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 1070,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.8,
+      "p95": 303.7,
+      "p99": 304.7
+     },
+     "total_ms": {
+      "p50": 2014.9,
+      "p95": 2028.8,
+      "p99": 2032.1
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 1472,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.2,
+      "p95": 304.6,
+      "p99": 305.9
+     },
+     "total_ms": {
+      "p50": 2029.6,
+      "p95": 2063.2,
+      "p99": 2095.9
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 12.9,
+      "memory_mb": 88
+     },
+     "caddy": {
+      "cpu_percent": 0.0,
+      "cpu_percent_max": 0.8,
+      "memory_mb": 90
+     },
+     "control": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 12.5,
+      "memory_mb": 113
+     },
+     "gateway": {
+      "cpu_percent": 1.3,
+      "cpu_percent_max": 12.6,
+      "memory_mb": 1602
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 12.1,
+      "memory_mb": 87
+     },
+     "mockllm": {
+      "cpu_percent": 7.2,
+      "cpu_percent_max": 19.4,
+      "memory_mb": 50
+     },
+     "postgres": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 10.7,
+      "memory_mb": 53
+     },
+     "redis": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.6,
+      "memory_mb": 36
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 400,
+    "seconds": 20.0,
+    "processes": 4,
+    "first_provider": "groq",
+    "requests_per_second": 200.6,
+    "client_delay_ms": {
+     "p50": -0.3,
+     "p95": 1.6,
+     "p99": 2.6
+    },
+    "burst": {
+     "requests": 400,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 364,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 472.1,
+      "p95": 559.8,
+      "p99": 567.8
+     },
+     "total_ms": {
+      "p50": 2159.7,
+      "p95": 2248.7,
+      "p99": 2260.8
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.4,
+      "p95": 7.9,
+      "p99": 18.0
+     }
+    },
+    "steady": {
+     "requests": 3611,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 3198,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.5,
+      "p95": 310.0,
+      "p99": 312.8
+     },
+     "total_ms": {
+      "p50": 1974.2,
+      "p95": 1981.8,
+      "p99": 1986.5
+     },
+     "gateway_overhead_ms": {
+      "p50": 3.0,
+      "p95": 6.4,
+      "p99": 8.4
+     }
+    },
+    "first_half": {
+     "requests": 1579,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1397,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.1,
+      "p95": 309.2,
+      "p99": 313.2
+     },
+     "total_ms": {
+      "p50": 1973.1,
+      "p95": 1980.3,
+      "p99": 1985.4
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.8,
+      "p95": 6.0,
+      "p99": 8.4
+     }
+    },
+    "second_half": {
+     "requests": 2032,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1801,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 305.8,
+      "p95": 310.2,
+      "p99": 312.6
+     },
+     "total_ms": {
+      "p50": 1975.1,
+      "p95": 1982.9,
+      "p99": 1987.4
+     },
+     "gateway_overhead_ms": {
+      "p50": 3.3,
+      "p95": 6.5,
+      "p99": 8.3
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 8.5,
+      "memory_mb": 105
+     },
+     "caddy": {
+      "cpu_percent": 39.2,
+      "cpu_percent_max": 63.2,
+      "memory_mb": 115
+     },
+     "control": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 14.7,
+      "memory_mb": 113
+     },
+     "gateway": {
+      "cpu_percent": 80.8,
+      "cpu_percent_max": 127.1,
+      "memory_mb": 1634
+     },
+     "job-worker": {
+      "cpu_percent": 0.2,
+      "cpu_percent_max": 0.5,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 14.5,
+      "memory_mb": 71
+     },
+     "mockllm": {
+      "cpu_percent": 8.1,
+      "cpu_percent_max": 24.4,
+      "memory_mb": 50
+     },
+     "postgres": {
+      "cpu_percent": 3.8,
+      "cpu_percent_max": 6.2,
+      "memory_mb": 63
+     },
+     "redis": {
+      "cpu_percent": 9.5,
+      "cpu_percent_max": 16.4,
+      "memory_mb": 46
+     },
+     "trace-worker": {
+      "cpu_percent": 11.6,
+      "cpu_percent_max": 18.4,
+      "memory_mb": 66
+     }
+    }
+   }
+  },
+  {
+   "direct": {
+    "streams": 500,
+    "seconds": 15.0,
+    "processes": 5,
+    "first_provider": "groq",
+    "requests_per_second": 247.4,
+    "client_delay_ms": {
+     "p50": 0.7,
+     "p95": 2.5,
+     "p99": 3.8
+    },
+    "burst": {
+     "requests": 500,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 366.4,
+      "p95": 377.8,
+      "p99": 380.3
+     },
+     "total_ms": {
+      "p50": 2112.4,
+      "p95": 2137.1,
+      "p99": 2140.4
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 3207,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.1,
+      "p95": 304.2,
+      "p99": 305.4
+     },
+     "total_ms": {
+      "p50": 2014.8,
+      "p95": 2047.7,
+      "p99": 2058.8
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 1362,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.9,
+      "p95": 304.0,
+      "p99": 305.2
+     },
+     "total_ms": {
+      "p50": 2007.9,
+      "p95": 2019.8,
+      "p99": 2033.4
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 1845,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.3,
+      "p95": 304.4,
+      "p99": 305.6
+     },
+     "total_ms": {
+      "p50": 2025.9,
+      "p95": 2056.2,
+      "p99": 2059.7
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 111
+     },
+     "control": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 13.4,
+      "memory_mb": 105
+     },
+     "gateway": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 3.0,
+      "memory_mb": 1610
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.6,
+      "memory_mb": 84
+     },
+     "mcp": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 7.7,
+      "cpu_percent_max": 24.2,
+      "memory_mb": 52
+     },
+     "postgres": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 1.5,
+      "memory_mb": 64
+     },
+     "redis": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.9,
+      "memory_mb": 46
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 500,
+    "seconds": 20.0,
+    "processes": 5,
+    "first_provider": "groq",
+    "requests_per_second": 250.2,
+    "client_delay_ms": {
+     "p50": -0.3,
+     "p95": 1.6,
+     "p99": 2.5
+    },
+    "burst": {
+     "requests": 500,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 442,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 494.2,
+      "p95": 594.9,
+      "p99": 602.4
+     },
+     "total_ms": {
+      "p50": 2182.7,
+      "p95": 2283.7,
+      "p99": 2295.9
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.3,
+      "p95": 26.1,
+      "p99": 36.5
+     }
+    },
+    "steady": {
+     "requests": 4503,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 4024,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 307.1,
+      "p95": 316.4,
+      "p99": 326.8
+     },
+     "total_ms": {
+      "p50": 1976.2,
+      "p95": 1991.6,
+      "p99": 2001.3
+     },
+     "gateway_overhead_ms": {
+      "p50": 3.9,
+      "p95": 9.8,
+      "p99": 15.1
+     }
+    },
+    "first_half": {
+     "requests": 1974,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 1754,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 306.2,
+      "p95": 313.6,
+      "p99": 320.0
+     },
+     "total_ms": {
+      "p50": 1973.9,
+      "p95": 1984.3,
+      "p99": 1989.9
+     },
+     "gateway_overhead_ms": {
+      "p50": 3.3,
+      "p95": 8.5,
+      "p99": 11.9
+     }
+    },
+    "second_half": {
+     "requests": 2529,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 2270,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 307.7,
+      "p95": 317.8,
+      "p99": 330.9
+     },
+     "total_ms": {
+      "p50": 1978.1,
+      "p95": 1996.7,
+      "p99": 2004.5
+     },
+     "gateway_overhead_ms": {
+      "p50": 4.4,
+      "p95": 10.7,
+      "p99": 17.0
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 12.8,
+      "memory_mb": 86
+     },
+     "caddy": {
+      "cpu_percent": 49.2,
+      "cpu_percent_max": 79.1,
+      "memory_mb": 136
+     },
+     "control": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 1.7,
+      "memory_mb": 105
+     },
+     "gateway": {
+      "cpu_percent": 99.7,
+      "cpu_percent_max": 154.5,
+      "memory_mb": 1650
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.5,
+      "memory_mb": 85
+     },
+     "mcp": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.1,
+      "memory_mb": 82
+     },
+     "mockllm": {
+      "cpu_percent": 9.8,
+      "cpu_percent_max": 27.5,
+      "memory_mb": 51
+     },
+     "postgres": {
+      "cpu_percent": 5.3,
+      "cpu_percent_max": 18.6,
+      "memory_mb": 78
+     },
+     "redis": {
+      "cpu_percent": 13.3,
+      "cpu_percent_max": 29.2,
+      "memory_mb": 59
+     },
+     "trace-worker": {
+      "cpu_percent": 14.4,
+      "cpu_percent_max": 26.0,
+      "memory_mb": 65
+     }
+    }
+   }
+  },
+  {
+   "direct": {
+    "streams": 600,
+    "seconds": 15.0,
+    "processes": 6,
+    "first_provider": "groq",
+    "requests_per_second": 296.3,
+    "client_delay_ms": {
+     "p50": 0.7,
+     "p95": 2.4,
+     "p99": 3.5
+    },
+    "burst": {
+     "requests": 600,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 373.8,
+      "p95": 383.0,
+      "p99": 384.8
+     },
+     "total_ms": {
+      "p50": 2125.7,
+      "p95": 2144.5,
+      "p99": 2146.0
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 3844,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.1,
+      "p95": 304.4,
+      "p99": 306.1
+     },
+     "total_ms": {
+      "p50": 2018.7,
+      "p95": 2045.2,
+      "p99": 2051.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 1600,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.8,
+      "p95": 304.1,
+      "p99": 306.7
+     },
+     "total_ms": {
+      "p50": 2020.8,
+      "p95": 2044.0,
+      "p99": 2047.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 2244,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.4,
+      "p95": 304.6,
+      "p99": 306.0
+     },
+     "total_ms": {
+      "p50": 2013.8,
+      "p95": 2047.2,
+      "p99": 2052.4
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 14.5,
+      "memory_mb": 89
+     },
+     "caddy": {
+      "cpu_percent": 0.0,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 138
+     },
+     "control": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.2,
+      "memory_mb": 107
+     },
+     "gateway": {
+      "cpu_percent": 1.4,
+      "cpu_percent_max": 15.6,
+      "memory_mb": 1611
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.6,
+      "memory_mb": 85
+     },
+     "mcp": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 13.2,
+      "memory_mb": 71
+     },
+     "mockllm": {
+      "cpu_percent": 9.1,
+      "cpu_percent_max": 14.8,
+      "memory_mb": 53
+     },
+     "postgres": {
+      "cpu_percent": 0.5,
+      "cpu_percent_max": 1.2,
+      "memory_mb": 72
+     },
+     "redis": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.8,
+      "memory_mb": 57
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.5,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 600,
+    "seconds": 20.0,
+    "processes": 6,
+    "first_provider": "groq",
+    "requests_per_second": 324.1,
+    "client_delay_ms": {
+     "p50": -0.5,
+     "p95": 1.4,
+     "p99": 2.6
+    },
+    "burst": {
+     "requests": 600,
+     "failed": 45,
+     "errors": {
+      "overloaded": 45
+     },
+     "fallbacks": 0,
+     "cache_searches": 502,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 534.0,
+      "p95": 673.5,
+      "p99": 697.4
+     },
+     "total_ms": {
+      "p50": 2220.5,
+      "p95": 2363.4,
+      "p99": 2377.6
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.6,
+      "p95": 43.1,
+      "p99": 48.7
+     }
+    },
+    "steady": {
+     "requests": 5881,
+     "failed": 978,
+     "errors": {
+      "overloaded": 978
+     },
+     "fallbacks": 0,
+     "cache_searches": 4336,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 309.3,
+      "p95": 332.9,
+      "p99": 357.5
+     },
+     "total_ms": {
+      "p50": 1979.2,
+      "p95": 2001.0,
+      "p99": 2022.0
+     },
+     "gateway_overhead_ms": {
+      "p50": 4.8,
+      "p95": 18.9,
+      "p99": 31.7
+     }
+    },
+    "first_half": {
+     "requests": 2602,
+     "failed": 458,
+     "errors": {
+      "overloaded": 458
+     },
+     "fallbacks": 0,
+     "cache_searches": 1889,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 308.3,
+      "p95": 336.1,
+      "p99": 362.7
+     },
+     "total_ms": {
+      "p50": 1978.3,
+      "p95": 2004.1,
+      "p99": 2023.6
+     },
+     "gateway_overhead_ms": {
+      "p50": 4.1,
+      "p95": 21.2,
+      "p99": 36.0
+     }
+    },
+    "second_half": {
+     "requests": 3279,
+     "failed": 520,
+     "errors": {
+      "overloaded": 520
+     },
+     "fallbacks": 0,
+     "cache_searches": 2447,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 310.0,
+      "p95": 328.7,
+      "p99": 345.6
+     },
+     "total_ms": {
+      "p50": 1979.9,
+      "p95": 1997.6,
+      "p99": 2014.8
+     },
+     "gateway_overhead_ms": {
+      "p50": 5.2,
+      "p95": 16.4,
+      "p99": 27.4
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 15.6,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 58.2,
+      "cpu_percent_max": 92.6,
+      "memory_mb": 163
+     },
+     "control": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 15.5,
+      "memory_mb": 105
+     },
+     "gateway": {
+      "cpu_percent": 117.7,
+      "cpu_percent_max": 180.3,
+      "memory_mb": 1654
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.5,
+      "memory_mb": 84
+     },
+     "mcp": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 16.5,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 11.2,
+      "cpu_percent_max": 16.0,
+      "memory_mb": 65
+     },
+     "postgres": {
+      "cpu_percent": 6.9,
+      "cpu_percent_max": 25.9,
+      "memory_mb": 117
+     },
+     "redis": {
+      "cpu_percent": 15.0,
+      "cpu_percent_max": 28.4,
+      "memory_mb": 71
+     },
+     "trace-worker": {
+      "cpu_percent": 16.8,
+      "cpu_percent_max": 27.5,
+      "memory_mb": 65
+     }
+    }
+   }
+  }
+ ],
+ "climb_without_limit": [
+  {
+   "direct": {
+    "streams": 600,
+    "seconds": 15.0,
+    "processes": 6,
+    "first_provider": "groq",
+    "requests_per_second": 297.1,
+    "client_delay_ms": {
+     "p50": 0.6,
+     "p95": 2.3,
+     "p99": 3.5
+    },
+    "burst": {
+     "requests": 600,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 363.3,
+      "p95": 371.2,
+      "p99": 372.7
+     },
+     "total_ms": {
+      "p50": 2088.9,
+      "p95": 2103.6,
+      "p99": 2104.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 3853,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.8,
+      "p95": 304.0,
+      "p99": 305.7
+     },
+     "total_ms": {
+      "p50": 2002.5,
+      "p95": 2022.5,
+      "p99": 2030.9
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 1628,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.5,
+      "p95": 303.2,
+      "p99": 304.5
+     },
+     "total_ms": {
+      "p50": 1997.4,
+      "p95": 2007.6,
+      "p99": 2010.5
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 2225,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.1,
+      "p95": 304.5,
+      "p99": 306.1
+     },
+     "total_ms": {
+      "p50": 2008.6,
+      "p95": 2026.7,
+      "p99": 2032.6
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.1,
+      "memory_mb": 85
+     },
+     "caddy": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 157
+     },
+     "control": {
+      "cpu_percent": 0.7,
+      "cpu_percent_max": 12.4,
+      "memory_mb": 114
+     },
+     "gateway": {
+      "cpu_percent": 1.1,
+      "cpu_percent_max": 13.7,
+      "memory_mb": 1584
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.5,
+      "memory_mb": 86
+     },
+     "mcp": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.1,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 9.1,
+      "cpu_percent_max": 26.4,
+      "memory_mb": 52
+     },
+     "postgres": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 1.3,
+      "memory_mb": 86
+     },
+     "redis": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.8,
+      "memory_mb": 68
+     },
+     "trace-worker": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.3,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 600,
+    "seconds": 20.0,
+    "processes": 6,
+    "first_provider": "groq",
+    "requests_per_second": 294.8,
+    "client_delay_ms": {
+     "p50": -0.5,
+     "p95": 1.6,
+     "p99": 3.3
+    },
+    "burst": {
+     "requests": 600,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 538,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 574.8,
+      "p95": 711.8,
+      "p99": 722.9
+     },
+     "total_ms": {
+      "p50": 2277.8,
+      "p95": 2404.4,
+      "p99": 2426.6
+     },
+     "gateway_overhead_ms": {
+      "p50": 2.4,
+      "p95": 11.8,
+      "p99": 21.1
+     }
+    },
+    "steady": {
+     "requests": 5294,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 4670,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 316.1,
+      "p95": 404.7,
+      "p99": 491.8
+     },
+     "total_ms": {
+      "p50": 1988.1,
+      "p95": 2078.0,
+      "p99": 2160.7
+     },
+     "gateway_overhead_ms": {
+      "p50": 7.2,
+      "p95": 66.8,
+      "p99": 142.8
+     }
+    },
+    "first_half": {
+     "requests": 2332,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 2058,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 311.3,
+      "p95": 385.2,
+      "p99": 406.1
+     },
+     "total_ms": {
+      "p50": 1984.1,
+      "p95": 2058.4,
+      "p99": 2082.2
+     },
+     "gateway_overhead_ms": {
+      "p50": 5.1,
+      "p95": 45.9,
+      "p99": 73.3
+     }
+    },
+    "second_half": {
+     "requests": 2962,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 2612,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 321.6,
+      "p95": 432.0,
+      "p99": 514.2
+     },
+     "total_ms": {
+      "p50": 1991.3,
+      "p95": 2097.1,
+      "p99": 2187.1
+     },
+     "gateway_overhead_ms": {
+      "p50": 10.0,
+      "p95": 88.0,
+      "p99": 172.9
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 14.6,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 58.6,
+      "cpu_percent_max": 87.5,
+      "memory_mb": 166
+     },
+     "control": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 3.4,
+      "memory_mb": 108
+     },
+     "gateway": {
+      "cpu_percent": 123.4,
+      "cpu_percent_max": 179.8,
+      "memory_mb": 1626
+     },
+     "job-worker": {
+      "cpu_percent": 0.3,
+      "cpu_percent_max": 0.8,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 0.6,
+      "cpu_percent_max": 12.6,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 12.0,
+      "cpu_percent_max": 30.4,
+      "memory_mb": 53
+     },
+     "postgres": {
+      "cpu_percent": 7.2,
+      "cpu_percent_max": 22.8,
+      "memory_mb": 132
+     },
+     "redis": {
+      "cpu_percent": 17.3,
+      "cpu_percent_max": 50.2,
+      "memory_mb": 82
+     },
+     "trace-worker": {
+      "cpu_percent": 16.0,
+      "cpu_percent_max": 27.4,
+      "memory_mb": 65
+     }
+    }
+   }
+  },
+  {
+   "direct": {
+    "streams": 800,
+    "seconds": 15.0,
+    "processes": 8,
+    "first_provider": "groq",
+    "requests_per_second": 396.4,
+    "client_delay_ms": {
+     "p50": 0.3,
+     "p95": 2.0,
+     "p99": 3.5
+    },
+    "burst": {
+     "requests": 800,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 388.1,
+      "p95": 436.5,
+      "p99": 442.0
+     },
+     "total_ms": {
+      "p50": 2091.1,
+      "p95": 2141.0,
+      "p99": 2148.3
+     },
+     "gateway_overhead_ms": null
+    },
+    "steady": {
+     "requests": 5137,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.1,
+      "p95": 308.0,
+      "p99": 314.1
+     },
+     "total_ms": {
+      "p50": 1997.3,
+      "p95": 2014.3,
+      "p99": 2019.6
+     },
+     "gateway_overhead_ms": null
+    },
+    "first_half": {
+     "requests": 2121,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 301.7,
+      "p95": 306.6,
+      "p99": 311.2
+     },
+     "total_ms": {
+      "p50": 1993.0,
+      "p95": 2007.4,
+      "p99": 2018.0
+     },
+     "gateway_overhead_ms": null
+    },
+    "second_half": {
+     "requests": 3016,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 0,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 302.4,
+      "p95": 308.8,
+      "p99": 316.3
+     },
+     "total_ms": {
+      "p50": 2001.0,
+      "p95": 2016.1,
+      "p99": 2020.7
+     },
+     "gateway_overhead_ms": null
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 15.7,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 0.1,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 161
+     },
+     "control": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 15.8,
+      "memory_mb": 105
+     },
+     "gateway": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 3.7,
+      "memory_mb": 1611
+     },
+     "job-worker": {
+      "cpu_percent": 0.4,
+      "cpu_percent_max": 0.7,
+      "memory_mb": 84
+     },
+     "mcp": {
+      "cpu_percent": 0.8,
+      "cpu_percent_max": 14.3,
+      "memory_mb": 68
+     },
+     "mockllm": {
+      "cpu_percent": 15.1,
+      "cpu_percent_max": 26.1,
+      "memory_mb": 55
+     },
+     "postgres": {
+      "cpu_percent": 1.3,
+      "cpu_percent_max": 2.5,
+      "memory_mb": 86
+     },
+     "redis": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 1.5,
+      "memory_mb": 83
+     },
+     "trace-worker": {
+      "cpu_percent": 0.2,
+      "cpu_percent_max": 0.4,
+      "memory_mb": 65
+     }
+    }
+   },
+   "gateway": {
+    "streams": 800,
+    "seconds": 20.0,
+    "processes": 8,
+    "first_provider": "groq",
+    "requests_per_second": 147.7,
+    "client_delay_ms": {
+     "p50": 1.3,
+     "p95": 20.6,
+     "p99": 46.4
+    },
+    "burst": {
+     "requests": 800,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 0,
+     "cache_searches": 706,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 719.2,
+      "p95": 1290.9,
+      "p99": 1328.8
+     },
+     "total_ms": {
+      "p50": 2414.4,
+      "p95": 3019.9,
+      "p99": 3086.2
+     },
+     "gateway_overhead_ms": {
+      "p50": 5.7,
+      "p95": 64.3,
+      "p99": 82.0
+     }
+    },
+    "steady": {
+     "requests": 1205,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 436,
+     "cache_searches": 1066,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 19765.9,
+      "p95": 21981.9,
+      "p99": 22066.1
+     },
+     "total_ms": {
+      "p50": 21444.9,
+      "p95": 23655.9,
+      "p99": 23734.5
+     },
+     "gateway_overhead_ms": {
+      "p50": 167.3,
+      "p95": 19478.5,
+      "p99": 19632.0
+     }
+    },
+    "first_half": {
+     "requests": 1163,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 406,
+     "cache_searches": 1032,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 19862.2,
+      "p95": 21982.4,
+      "p99": 22066.1
+     },
+     "total_ms": {
+      "p50": 21519.0,
+      "p95": 23656.0,
+      "p99": 23734.5
+     },
+     "gateway_overhead_ms": {
+      "p50": 155.7,
+      "p95": 19483.2,
+      "p99": 19632.0
+     }
+    },
+    "second_half": {
+     "requests": 42,
+     "failed": 0,
+     "errors": {},
+     "fallbacks": 30,
+     "cache_searches": 34,
+     "cache_hits": 0,
+     "first_token_ms": {
+      "p50": 12738.6,
+      "p95": 15259.1,
+      "p99": 15266.3
+     },
+     "total_ms": {
+      "p50": 14429.0,
+      "p95": 16924.3,
+      "p99": 16942.1
+     },
+     "gateway_overhead_ms": {
+      "p50": 291.9,
+      "p95": 435.3,
+      "p99": 472.1
+     }
+    },
+    "usage": {
+     "agent": {
+      "cpu_percent": 0.9,
+      "cpu_percent_max": 13.2,
+      "memory_mb": 84
+     },
+     "caddy": {
+      "cpu_percent": 39.4,
+      "cpu_percent_max": 99.9,
+      "memory_mb": 184
+     },
+     "control": {
+      "cpu_percent": 2.8,
+      "cpu_percent_max": 22.0,
+      "memory_mb": 107
+     },
+     "gateway": {
+      "cpu_percent": 69.9,
+      "cpu_percent_max": 152.6,
+      "memory_mb": 1635
+     },
+     "job-worker": {
+      "cpu_percent": 1.1,
+      "cpu_percent_max": 4.7,
+      "memory_mb": 83
+     },
+     "mcp": {
+      "cpu_percent": 2.1,
+      "cpu_percent_max": 9.2,
+      "memory_mb": 79
+     },
+     "mockllm": {
+      "cpu_percent": 8.7,
+      "cpu_percent_max": 23.3,
+      "memory_mb": 55
+     },
+     "postgres": {
+      "cpu_percent": 11.4,
+      "cpu_percent_max": 39.4,
+      "memory_mb": 152
+     },
+     "redis": {
+      "cpu_percent": 9.1,
+      "cpu_percent_max": 21.2,
+      "memory_mb": 91
+     },
+     "trace-worker": {
+      "cpu_percent": 3.2,
+      "cpu_percent_max": 17.0,
+      "memory_mb": 67
+     }
+    }
+   }
+  }
+ ],
+ "provider_dies": {
+  "direct": {
+   "streams": 50,
+   "seconds": 15.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 24.6,
+   "client_delay_ms": {
+    "p50": 0.9,
+    "p95": 2.4,
+    "p99": 3.4
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 319.4,
+     "p95": 321.0,
+     "p99": 324.4
+    },
+    "total_ms": {
+     "p50": 2055.9,
+     "p95": 2069.0,
+     "p99": 2069.4
+    },
+    "gateway_overhead_ms": null
+   },
+   "steady": {
+    "requests": 318,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 301.9,
+     "p95": 304.8,
+     "p99": 306.7
+    },
+    "total_ms": {
+     "p50": 2039.1,
+     "p95": 2074.5,
+     "p99": 2092.6
+    },
+    "gateway_overhead_ms": null
+   },
+   "first_half": {
+    "requests": 130,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 302.0,
+     "p95": 305.0,
+     "p99": 306.3
+    },
+    "total_ms": {
+     "p50": 2046.9,
+     "p95": 2088.6,
+     "p99": 2098.7
+    },
+    "gateway_overhead_ms": null
+   },
+   "second_half": {
+    "requests": 188,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 0,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 301.7,
+     "p95": 304.1,
+     "p99": 306.7
+    },
+    "total_ms": {
+     "p50": 2035.4,
+     "p95": 2063.0,
+     "p99": 2073.8
+    },
+    "gateway_overhead_ms": null
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.7,
+     "cpu_percent_max": 12.8,
+     "memory_mb": 84
+    },
+    "caddy": {
+     "cpu_percent": 0.1,
+     "cpu_percent_max": 0.4,
+     "memory_mb": 181
+    },
+    "control": {
+     "cpu_percent": 1.0,
+     "cpu_percent_max": 13.2,
+     "memory_mb": 116
+    },
+    "gateway": {
+     "cpu_percent": 1.3,
+     "cpu_percent_max": 14.5,
+     "memory_mb": 1588
+    },
+    "job-worker": {
+     "cpu_percent": 0.4,
+     "cpu_percent_max": 0.9,
+     "memory_mb": 83
+    },
+    "mcp": {
+     "cpu_percent": 0.1,
+     "cpu_percent_max": 0.2,
+     "memory_mb": 72
+    },
+    "mockllm": {
+     "cpu_percent": 2.4,
+     "cpu_percent_max": 17.2,
+     "memory_mb": 55
+    },
+    "postgres": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 1.7,
+     "memory_mb": 92
+    },
+    "redis": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 1.0,
+     "memory_mb": 88
+    },
+    "trace-worker": {
+     "cpu_percent": 0.2,
+     "cpu_percent_max": 0.5,
+     "memory_mb": 65
+    }
+   }
+  },
+  "gateway": {
+   "streams": 50,
+   "seconds": 60.0,
+   "processes": 1,
+   "first_provider": "groq",
+   "requests_per_second": 24.9,
+   "client_delay_ms": {
+    "p50": 0.6,
+    "p95": 2.0,
+    "p99": 2.8
+   },
+   "burst": {
+    "requests": 50,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 45,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 373.5,
+     "p95": 381.6,
+     "p99": 382.3
+    },
+    "total_ms": {
+     "p50": 2074.9,
+     "p95": 2096.6,
+     "p99": 2099.1
+    },
+    "gateway_overhead_ms": {
+     "p50": 11.4,
+     "p95": 26.6,
+     "p99": 41.9
+    }
+   },
+   "steady": {
+    "requests": 1446,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 747,
+    "cache_searches": 1303,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.2,
+     "p95": 311.3,
+     "p99": 528.0
+    },
+    "total_ms": {
+     "p50": 1993.8,
+     "p95": 2014.0,
+     "p99": 2215.1
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.4,
+     "p95": 5.9,
+     "p99": 8.3
+    }
+   },
+   "first_half": {
+    "requests": 699,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 0,
+    "cache_searches": 623,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.0,
+     "p95": 309.7,
+     "p99": 311.6
+    },
+    "total_ms": {
+     "p50": 1995.3,
+     "p95": 2009.9,
+     "p99": 2015.8
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.2,
+     "p95": 6.1,
+     "p99": 8.4
+    }
+   },
+   "second_half": {
+    "requests": 747,
+    "failed": 0,
+    "errors": {},
+    "fallbacks": 747,
+    "cache_searches": 680,
+    "cache_hits": 0,
+    "first_token_ms": {
+     "p50": 306.4,
+     "p95": 462.8,
+     "p99": 561.2
+    },
+    "total_ms": {
+     "p50": 1991.8,
+     "p95": 2151.9,
+     "p99": 2240.4
+    },
+    "gateway_overhead_ms": {
+     "p50": 3.5,
+     "p95": 5.8,
+     "p99": 7.4
+    }
+   },
+   "usage": {
+    "agent": {
+     "cpu_percent": 0.5,
+     "cpu_percent_max": 13.6,
+     "memory_mb": 96
+    },
+    "caddy": {
+     "cpu_percent": 8.2,
+     "cpu_percent_max": 17.7,
+     "memory_mb": 187
+    },
+    "control": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 14.8,
+     "memory_mb": 119
+    },
+    "gateway": {
+     "cpu_percent": 18.9,
+     "cpu_percent_max": 32.4,
+     "memory_mb": 1604
+    },
+    "job-worker": {
+     "cpu_percent": 0.3,
+     "cpu_percent_max": 0.5,
+     "memory_mb": 83
+    },
+    "mcp": {
+     "cpu_percent": 0.6,
+     "cpu_percent_max": 13.5,
+     "memory_mb": 81
+    },
+    "mockllm": {
+     "cpu_percent": 2.3,
+     "cpu_percent_max": 15.7,
+     "memory_mb": 56
+    },
+    "postgres": {
+     "cpu_percent": 1.4,
+     "cpu_percent_max": 2.3,
+     "memory_mb": 93
+    },
+    "redis": {
+     "cpu_percent": 2.6,
+     "cpu_percent_max": 20.8,
+     "memory_mb": 91
+    },
+    "trace-worker": {
+     "cpu_percent": 2.9,
+     "cpu_percent_max": 4.1,
+     "memory_mb": 65
+    }
+   }
+  }
+ }
+}

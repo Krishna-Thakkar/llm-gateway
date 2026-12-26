@@ -45,6 +45,9 @@ MAX_FAILED = 0.01
 MAX_ADDED_MS = 1000
 # So many requests at once that a worker never refuses one.
 NO_LIMIT = {"MAX_REQUESTS_IN_FLIGHT": "100000"}
+# With less than this, the embedding table is pushed out of memory and read from the disk again and
+# again. The test would then measure the disk.
+MIN_FREE_GB = 1.5
 MEGABYTE = {"MiB": 1.048576, "GiB": 1073.741824, "KiB": 0.001024, "B": 0.000001}
 
 
@@ -241,12 +244,22 @@ def describe_machine(name: str) -> dict[str, Any]:
     }
 
 
+def free_memory_gb() -> float:
+    """What the running platform has left. On a Mac this is the memory of the machine for Docker."""
+    line = compose("exec", "-T", "redis", "grep", "MemAvailable", "/proc/meminfo")
+    free = round(int(line.split()[1]) * 1024 / 1e9, 1)
+    if free < MIN_FREE_GB:
+        raise RuntimeError(f"Only {free} GB of memory are free. Stop other containers first.")
+    return free
+
+
 def main() -> None:
     """Start the platform, run every scenario, save the results and remove the platform."""
     results = describe_machine(sys.argv[1])
     compose("up", "--build", "--detach", "--wait")
     try:
         measure(*WARM_UP)
+        results["free_memory_gb"] = free_memory_gb()
         results["streams_50"] = compare(50, SECONDS)
         results["streams_100"] = compare(100, SECONDS)
         results["postgres_stops"] = without_postgres(50)
