@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -56,3 +57,17 @@ async def on_api_error(request: Request, error: ApiError) -> JSONResponse:
     """Send the error, with the headers that were already decided for this request."""
     headers = getattr(request.state, "headers", {}) | error.headers
     return JSONResponse(error.body, status_code=error.status, headers=headers)
+
+
+async def on_invalid_input(
+    _: Request, error: ValidationError | RequestValidationError
+) -> JSONResponse:
+    """Name the field that is wrong, without repeating its value."""
+    if isinstance(error, ValidationError):
+        field, reason = describe(error)
+    else:
+        first = error.errors()[0]
+        # The location begins with the part of the request, such as `body`.
+        field, reason = ".".join(str(part) for part in first["loc"][1:]), first["msg"]
+    body = error_body(f"{field}: {reason}", "invalid_request_error", "invalid_value", field)
+    return JSONResponse(body, status_code=422)

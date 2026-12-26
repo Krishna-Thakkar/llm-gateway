@@ -7,5 +7,5 @@ const api = process.env.API ?? "http://localhost:8080";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy: { "/api": api, "/v1": api } },
+  server: { proxy: { "/api": api, "/v1": api, "/agent": api } },
 });

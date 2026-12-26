@@ -12,6 +12,15 @@
 	handle /api/* {
 		reverse_proxy control:8000
 	}
+	handle /agent/* {
+		# The agent has no logins of its own. The control plane says who is logged in.
+		forward_auth control:8000 {
+			uri /api/me
+		}
+		reverse_proxy agent:8000 {
+			flush_interval -1
+		}
+	}
 	# Everything else is the admin UI.
 	handle {
 		root * /srv

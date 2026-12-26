@@ -41,7 +41,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    depends_on: [gateway, control]
+    depends_on: [gateway, control, agent]
 
   gateway:
     <<: *python-service
@@ -75,6 +75,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       VIEWER_EMAIL: ${VIEWER_EMAIL:-}
       VIEWER_PASSWORD: ${VIEWER_PASSWORD:-}
+      AGENT_API_KEY: ${AGENT_API_KEY:?set it in .env}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -96,6 +97,16 @@ services:
     environment:
       <<: *database-env
       GATEWAY_URL: http://gateway:8000
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  agent:
+    <<: *python-service
+    command: uvicorn tomato.agent.app:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      <<: *database-env
+      GATEWAY_URL: http://gateway:8000
+      AGENT_API_KEY: ${AGENT_API_KEY:?set it in .env}
     depends_on:
       gateway: { condition: service_healthy }
 

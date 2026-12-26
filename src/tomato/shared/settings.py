@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     login_tries: int = 10
     login_window_seconds: int = 900
 
-    # Where the job worker sends its requests, so that evals take the same path as everyone else.
+    # Where the job worker and the refund agent send their requests, like every other app.
     gateway_url: str = "http://localhost:8000"
     job_poll_seconds: float = 1
     # Questions of a run that are asked at the same time.
@@ -126,6 +126,18 @@ class Settings(BaseSettings):
     # How often a run looks for its last traces before it is closed without them.
     eval_trace_checks: int = 10
     eval_team_budget_inr: int = 50
+
+    # The refund agent. It is an app like any other, so it has an ordinary key. The control plane
+    # creates its team when a key is set.
+    agent_api_key: SecretStr = SecretStr("")
+    agent_team_budget_inr: int = 100
+    agent_rpm: int = 120
+    # Calls to a model for one message of a customer. After that, a person takes over.
+    agent_max_steps: int = 6
+    agent_max_output_tokens: int = 1024
+    # Refunds above the limit or after this time need a person.
+    agent_refund_limit_inr: int = 1000
+    agent_refund_hours: int = 24
 
     playground_key_seconds: int = 3600
     playground_rpm: int = 60

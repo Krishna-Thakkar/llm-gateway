@@ -28,6 +28,10 @@ LOGINS = {
 }
 
 
+# The key of the refund agent, which the control plane and the agent must both know.
+AGENT = {"AGENT_API_KEY": "tmt_refund-agent-of-the-tests"}
+
+
 def free_port() -> int:
     """Ask the system for an unused port."""
     with socket.socket() as sock:
@@ -139,7 +143,7 @@ def control_url(stores: redis.Redis, start_service: StartService) -> str:
         "ENABLE_TEST_HOOKS": "true",
         "CONFIG_REPUBLISH_SECONDS": "1",
     }
-    return start_service("control", env | LOGINS)
+    return start_service("control", env | LOGINS | AGENT)
 
 
 def log_in(url: str, login: tuple[str, str]) -> httpx2.Client:

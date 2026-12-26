@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from tomato.control import evals, login, metrics, playground, prompts, teams, test_hooks, traces
 from tomato.control.catalog import add_missing_models
 from tomato.control.publisher import Publisher
+from tomato.control.refund_agent import add_refund_agent
 from tomato.shared.config import PLATFORM_TEAM
-from tomato.shared.errors import ApiError, describe, error_body, on_api_error
+from tomato.shared.errors import ApiError, error_body, on_api_error, on_invalid_input
 from tomato.shared.evals import EVAL_TEAM_ID
 from tomato.shared.money import MICRO
 from tomato.shared.redis import create_redis
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await teams.add_fixed_team(session, platform_id, PLATFORM_TEAM.name, None)
         budget = settings.eval_team_budget_inr * MICRO
         await teams.add_fixed_team(session, EVAL_TEAM_ID, "Evals", budget)
+        await add_refund_agent(session, settings)
         await login.save_users(session, login.configured_users(settings))
     publisher = Publisher(sessions, redis, settings.provider_names)
     app.state.settings = settings
@@ -54,20 +56,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     publishing.cancel()
     await redis.aclose()
     await engine.dispose()
-
-
-async def on_invalid_input(
-    _: Request, error: ValidationError | RequestValidationError
-) -> JSONResponse:
-    """Name the field that is wrong, without repeating its value."""
-    if isinstance(error, ValidationError):
-        field, reason = describe(error)
-    else:
-        first = error.errors()[0]
-        # The location begins with the part of the request, such as `body`.
-        field, reason = ".".join(str(part) for part in first["loc"][1:]), first["msg"]
-    body = error_body(f"{field}: {reason}", "invalid_request_error", "invalid_value", field)
-    return JSONResponse(body, status_code=422)
 
 
 async def on_redis_error(_: Request, error: RedisError) -> JSONResponse:

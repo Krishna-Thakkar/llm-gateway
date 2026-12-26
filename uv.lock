@@ -845,6 +845,7 @@ dependencies = [
     { name = "httptools" },
     { name = "jsonschema-rs" },
     { name = "numpy" },
+    { name = "openai" },
     { name = "orjson" },
     { name = "pydantic-settings" },
     { name = "redis" },
@@ -857,7 +858,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx2" },
-    { name = "openai" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
@@ -872,6 +872,7 @@ requires-dist = [
     { name = "httptools", specifier = ">=0.9.0" },
     { name = "jsonschema-rs", specifier = ">=0.67.0" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "openai", specifier = ">=3.76.1" },
     { name = "orjson", specifier = ">=3.13.0" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "redis", specifier = ">=8.2.1" },
@@ -884,7 +885,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx2", specifier = ">=2.18.2" },
-    { name = "openai", specifier = ">=3.76.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "ruff", specifier = ">=0.17.8" },

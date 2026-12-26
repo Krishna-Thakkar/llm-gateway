@@ -1,5 +1,5 @@
 .PHONY: dev stop model test-stores test lint types seed verify
-DEV = POSTGRES_PASSWORD=dev ENABLE_TEST_HOOKS=true \
+DEV = POSTGRES_PASSWORD=dev AGENT_API_KEY=tmt_dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
 dev: ## Start everything on http://localhost:8080 with mock providers
