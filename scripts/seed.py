@@ -6,6 +6,7 @@ It logs in with ADMIN_EMAIL and ADMIN_PASSWORD from the environment, or with the
 `make dev`. Teams that exist already are used again with a new key, which is revoked at the end.
 The first run also creates a prompt with two versions and a dataset, and compares the versions on
 two models. Mock models only repeat the question, so with them every answer in it is wrong.
+Every run also starts a few conversations with the refund agent.
 """
 
 import json
@@ -49,6 +50,13 @@ QUESTIONS = [
     "Refund kitne din mein milta hai?",
     "मेरा ऑर्डर कहाँ है?",
     "My number is 98765 43210. When does the courier call me?",
+]
+
+# Each one is about the customer's order at this position.
+CUSTOMERS = [
+    (0, "One of the two paneer rolls in {} was missing."),
+    (1, "{} never arrived."),
+    (3, "{} mein raita kharab tha, paisa wapas karo."),
 ]
 
 
@@ -101,6 +109,15 @@ class Admin:
             share = f"{result['correct']} of {result['answers']} correct"
             print(f"{name} version {result['version']} on {result['model']}: {share}")
 
+    def write_to_agent(self) -> None:
+        """Let a few customers ask for a refund."""
+        for order, message in CUSTOMERS:
+            start = self.post("/agent/conversations", {})
+            text = message.format(start["orders"][order]["id"])
+            path = f"/agent/conversations/{start['id']}/messages"
+            self.http.post(path, json={"text": text}, timeout=130).raise_for_status()
+        print(f"{len(CUSTOMERS)} conversations with the refund agent")
+
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         """Create something."""
         return self.http.post(path, json=body).raise_for_status().json()
@@ -145,6 +162,7 @@ def main() -> None:
     for team, key in keys.items():
         admin.revoke(team, key["id"])
     admin.compare_prompts()
+    admin.write_to_agent()
 
 
 if __name__ == "__main__":
