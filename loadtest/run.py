@@ -3,7 +3,7 @@
 Usage: python loadtest/run.py "MacBook Pro"
 
 The name of the machine goes into the report. The platform is started for the test and removed
-afterwards. The five scenarios take about 15 minutes.
+afterwards. All scenarios together take about 20 minutes.
 """
 
 import json
@@ -31,6 +31,8 @@ ENVIRONMENT = os.environ | {
 }
 RESULTS = ROOT / "loadtest" / "results"
 
+# Streams and seconds. The first requests of a new process are slow, and that never comes back.
+WARM_UP = (20, 5)
 SECONDS = 60
 DIRECT_SECONDS = 15
 STEP_SECONDS = 20
@@ -41,13 +43,19 @@ STEPS = (200, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000)
 # the first token of the slowest 5 of 100.
 MAX_FAILED = 0.01
 MAX_ADDED_MS = 1000
+# So many requests at once that a worker never refuses one.
+NO_LIMIT = {"MAX_REQUESTS_IN_FLIGHT": "100000"}
 MEGABYTE = {"MiB": 1.048576, "GiB": 1073.741824, "KiB": 0.001024, "B": 0.000001}
 
 
-def compose(*arguments: str) -> str:
+def compose(*arguments: str, settings: dict[str, str] | None = None) -> str:
     """Run a compose command, and return what it prints."""
     done = subprocess.run(
-        [*COMPOSE, *arguments], cwd=ROOT, env=ENVIRONMENT, capture_output=True, text=True
+        [*COMPOSE, *arguments],
+        cwd=ROOT,
+        env=ENVIRONMENT | (settings or {}),
+        capture_output=True,
+        text=True,
     )
     if done.returncode:
         raise RuntimeError(f"compose {' '.join(arguments)} failed:\n{done.stderr}")
@@ -137,7 +145,8 @@ def compare(
 def added(result: dict[str, Any], part: str = "steady") -> dict[str, float]:
     """What the gateway adds to the time until the first token."""
     through = result["gateway"][part]["first_token_ms"]
-    direct = result["direct"][part]["first_token_ms"]
+    # Nothing breaks at half time of the direct run, so both halves are compared with all of it.
+    direct = result["direct"]["burst" if part == "burst" else "steady"]["first_token_ms"]
     return {name: round(through[name] - direct[name], 1) for name in through}
 
 
@@ -148,10 +157,12 @@ def show(name: str, result: dict[str, Any]) -> None:
     print(f"{name}: added to the first token {added(result)} ms, {failed}", flush=True)
 
 
-def climb() -> list[dict[str, Any]]:
+def climb(streams_from: int = 0) -> list[dict[str, Any]]:
     """More and more streams, until something gives way."""
     steps = []
     for streams in STEPS:
+        if streams < streams_from:
+            continue
         steps.append(compare(streams, STEP_SECONDS))
         steady = steps[-1]["gateway"]["steady"]
         if steady["failed"] > MAX_FAILED * steady["requests"]:
@@ -159,6 +170,20 @@ def climb() -> list[dict[str, Any]]:
         if added(steps[-1])["p95"] > MAX_ADDED_MS:
             break
     return steps
+
+
+def climb_without_limit(streams_from: int) -> list[dict[str, Any]]:
+    """Go on where the gateway began to refuse requests, to see what the refusal protects from."""
+    restart_gateway(NO_LIMIT)
+    steps = climb(streams_from)
+    restart_gateway({})
+    return steps
+
+
+def restart_gateway(settings: dict[str, str]) -> None:
+    """Give the gateway other settings, and warm it up again."""
+    compose("up", "--detach", "--wait", "gateway", settings=settings)
+    measure(*WARM_UP)
 
 
 def count_traces() -> int:
@@ -221,12 +246,14 @@ def main() -> None:
     results = describe_machine(sys.argv[1])
     compose("up", "--build", "--detach", "--wait")
     try:
-        # The first requests of a new process are slow for reasons that never come back.
-        measure(20, 5)
+        measure(*WARM_UP)
         results["streams_50"] = compare(50, SECONDS)
         results["streams_100"] = compare(100, SECONDS)
         results["postgres_stops"] = without_postgres(50)
         results["climb"] = climb()
+        last = results["climb"][-1]["gateway"]
+        if "overloaded" in last["steady"]["errors"]:
+            results["climb_without_limit"] = climb_without_limit(last["streams"])
         # The last one, because it leaves an open breaker behind.
         results["provider_dies"] = compare(50, SECONDS, "--fail-at-half")
     finally:

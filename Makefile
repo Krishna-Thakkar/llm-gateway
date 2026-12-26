@@ -31,8 +31,9 @@ types: ## Generate the types of the web app from the control plane's API
 seed: ## Create demo teams and send requests as them: make seed URL=http://localhost:8080
 	uv run --locked python scripts/seed.py $(URL)
 
-load: ## Measure the gateway on this machine, about 15 minutes: make load MACHINE="MacBook Pro"
+load: ## Measure the gateway on this machine, about 20 minutes: make load MACHINE="MacBook Pro"
 	uv run --locked python loadtest/run.py "$(MACHINE)"
+	uv run --locked python loadtest/report.py
 
 verify: ## Check a running deployment: make verify URL=https://example.com
 	uv run --locked python scripts/verify_live.py $(URL)

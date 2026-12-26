@@ -5,6 +5,10 @@ services:
   caddy:
     ports: !reset []
 
+  gateway:
+    environment:
+      MAX_REQUESTS_IN_FLIGHT: ${MAX_REQUESTS_IN_FLIGHT:-300}
+
   mockllm:
     # One instance would be the first thing to get slow.
     scale: 4
