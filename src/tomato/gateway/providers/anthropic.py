@@ -8,6 +8,7 @@ from typing import Any
 
 import orjson
 
+from tomato.gateway.messages import text_of
 from tomato.gateway.providers.base import Endpoint, HttpClient, ProviderError, output_limit
 from tomato.shared.config import Model
 
@@ -134,13 +135,6 @@ def translate_blocks(message: dict[str, Any]) -> list[dict[str, Any]]:
             }
         )
     return blocks
-
-
-def text_of(content: str | list[dict[str, Any]] | None) -> str:
-    """Join the text parts of a message."""
-    if isinstance(content, list):
-        return "\n".join(part.get("text", "") for part in content)
-    return content or ""
 
 
 def clean_id(call_id: str) -> str:

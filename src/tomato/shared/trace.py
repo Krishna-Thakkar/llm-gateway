@@ -10,14 +10,16 @@ STREAM = "stream:traces"
 DROPPED_KEY = "traces:dropped"
 
 MAX_LABEL_LENGTH = 200
+MAX_TEXT_LENGTH = 4000
 
 
-def clean(text: str) -> str:
+def clean(max_length: int) -> AfterValidator:
     """Callers choose this text. Postgres refuses NUL, and one bad trace must not stop the rest."""
-    return text.replace("\0", "")[:MAX_LABEL_LENGTH]
+    return AfterValidator(lambda text: text.replace("\0", "")[:max_length])
 
 
-Label = Annotated[str, AfterValidator(clean)]
+Label = Annotated[str, clean(MAX_LABEL_LENGTH)]
+Text = Annotated[str, clean(MAX_TEXT_LENGTH)]
 
 
 class TraceAttempt(BaseModel):
@@ -37,7 +39,7 @@ class TraceAttempt(BaseModel):
 
 
 class Trace(BaseModel):
-    """Everything worth knowing about a request, without what was said in it."""
+    """Everything worth knowing about a request. Personal data was replaced before it got here."""
 
     id: str
     created_at: datetime
@@ -45,6 +47,11 @@ class Trace(BaseModel):
     key_id: str
     session_id: Label | None = None
     requested_model: Label | None = None
+    # The last message of the request, and the answer.
+    input: Text | None = None
+    output: Text | None = None
+    # Kinds of personal data that were replaced, such as `phone`.
+    redacted: list[str] = []
     # The route that decided the order of the models, and its policy at that time.
     route: str | None = None
     policy: str | None = None

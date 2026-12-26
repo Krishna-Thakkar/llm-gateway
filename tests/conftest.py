@@ -6,10 +6,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import httpx2
 import pytest
 import redis
+from helpers import Client
 
 from tomato.shared.settings import Settings
 
@@ -27,7 +29,21 @@ def free_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def start_service() -> Iterator[StartService]:
+def logs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The file that all services write to."""
+    path = tmp_path_factory.mktemp("logs") / "services.log"
+    path.touch()
+    return path
+
+
+@pytest.fixture(scope="session")
+def read_logs(logs: Path) -> Callable[[], str]:
+    """Return a function that gives everything the services have logged."""
+    return logs.read_text
+
+
+@pytest.fixture(scope="session")
+def start_service(logs: Path) -> Iterator[StartService]:
     """Return a function that starts a service and gives its URL. All stop when the run ends."""
     running: list[subprocess.Popen[bytes]] = []
 
@@ -36,20 +52,23 @@ def start_service() -> Iterator[StartService]:
         port = free_port()
         command = [sys.executable, "-m", "uvicorn", f"tomato.{module}.app:app"]
         options = ["--port", str(port), "--log-level", "warning"]
-        process = subprocess.Popen([*command, *options], env=os.environ | env)
+        with logs.open("ab") as output:
+            process = subprocess.Popen(
+                [*command, *options], env=os.environ | env, stdout=output, stderr=output
+            )
         running.append(process)
         url = f"http://127.0.0.1:{port}"
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             if process.poll() is not None:
-                raise RuntimeError(f"{module} stopped while starting")
+                raise RuntimeError(f"{module} stopped while starting:\n{logs.read_text()}")
             try:
                 if httpx2.get(f"{url}/healthz").status_code == 200 or not healthy:
                     return url
             except httpx2.TransportError:
                 pass
             time.sleep(0.05)
-        raise RuntimeError(f"{module} did not become ready")
+        raise RuntimeError(f"{module} did not become ready:\n{logs.read_text()}")
 
     yield start
     for process in running:
@@ -155,3 +174,24 @@ def gateway_url(control_url: str, mock_url: str, start_service: StartService) ->
         "BREAKER_REFRESH_SECONDS": "0.05",
     }
     return start_service("gateway", env)
+
+
+@pytest.fixture(scope="session")
+def trace_worker(stores: redis.Redis) -> Iterator[None]:
+    """The real worker, as its own process."""
+    env = os.environ | {"TRACE_RETRY_SECONDS": "0.2"}
+    process = subprocess.Popen([sys.executable, "-m", "tomato.workers.traces"], env=env)
+    yield
+    process.terminate()
+    process.wait(timeout=10)
+
+
+@pytest.fixture
+def client(
+    gateway_url: str,
+    new_key: Callable[..., str],
+    mock_providers: MockProviders,
+    trace_worker: None,
+) -> Client:
+    """A new team, with the worker running."""
+    return Client(gateway_url, new_key())

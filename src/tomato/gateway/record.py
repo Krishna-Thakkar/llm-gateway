@@ -4,8 +4,11 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Any
 
+from tomato.gateway.guardrails.pii import Redactor
 from tomato.gateway.limits.limits import Admission
+from tomato.gateway.messages import summary
 from tomato.gateway.routing.executor import Attempt, Call
 from tomato.gateway.usage import Usage, cost_micro_inr
 from tomato.shared.config import KeyConfig, Model, Route
@@ -21,11 +24,17 @@ class RequestRecord:
 
     trace_id: str
     key: KeyConfig
+    # As the caller sent it. Everything else in here is already without personal data.
     session_id: str | None
     # From the performance clock, which never jumps.
     started: float
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    redactor: Redactor = field(default_factory=Redactor)
     requested_model: str | None = None
+    # The last message of the request.
+    input: str | None = None
+    # The answer, or the part of it that arrived.
+    answer: dict[str, Any] | None = None
     stream: bool = False
     route: Route | None = None
     first_choice: str | None = None
@@ -80,8 +89,10 @@ class RequestRecord:
             created_at=self.created_at,
             team_id=self.key.team.id,
             key_id=self.key.id,
-            session_id=self.session_id,
+            session_id=self.session_id and self.redactor.text(self.session_id),
             requested_model=self.requested_model,
+            input=self.input,
+            output=self.answer and self.redactor.text(summary(self.answer)),
             route=self.route.name if self.route else None,
             policy=self.route.policy if self.route else None,
             provider=self.answered_by.provider if self.answered_by else None,
@@ -92,6 +103,7 @@ class RequestRecord:
             error_code=self.error_code,
             attempts=attempts,
             skipped=self.skipped,
+            redacted=sorted(self.redactor.kinds),
             prompt_tokens=sum(usage.prompt_tokens for usage in usages),
             completion_tokens=sum(usage.completion_tokens for usage in usages),
             cached_tokens=sum(usage.cached_tokens for usage in usages),

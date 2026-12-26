@@ -13,6 +13,7 @@ from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from tomato.gateway.config_store import ConfigStore
+from tomato.gateway.messages import summary
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
@@ -56,7 +57,12 @@ class ChatCompletions:
         key = await authenticate(request)
         record = RequestRecord(trace_id, key, request.headers.get("x-tomato-session-id"), started)
         try:
-            chat = parse_request(await read_body(request, self._settings.max_body_bytes))
+            body = await read_body(request, self._settings.max_body_bytes)
+            chat = parse_request(body)
+            if len(body) > self._settings.redact_inline_bytes:
+                await asyncio.to_thread(record.redactor.request, chat)
+            else:
+                record.redactor.request(chat)
             answer = self._answer(request, chat, record, send)
             await run_until_disconnect(answer, request.receive)
         except ApiError as error:
@@ -76,7 +82,8 @@ class ChatCompletions:
         """Choose the models, stay within the limits, and answer."""
         state = request.app.state
         catalog = state.config.catalog
-        record.requested_model = chat["model"]
+        record.requested_model = record.redactor.text(chat["model"])
+        record.input = summary(chat["messages"][-1])
         record.stream = bool(chat.get("stream"))
         record.route = route_for(chat, record.key.team)
         expected = expected_usage(chat)
@@ -143,9 +150,11 @@ class ChatCompletions:
                     complete = await send_stream(send, stream, head, headers, include_usage)
             finally:
                 executor.finish_stream(call, answer.content, complete)
+                record.answer = answer.content.message
             if not complete:
                 record.error_code = STREAM_INTERRUPTED
         else:
+            record.answer = answer.content["choices"][0]["message"]
             body = head | {
                 "object": "chat.completion",
                 "choices": answer.content["choices"],

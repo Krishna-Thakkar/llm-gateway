@@ -75,6 +75,8 @@ class Settings(BaseSettings):
 
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000
+    # Larger requests are searched for personal data in a thread, so that they delay nobody else.
+    redact_inline_bytes: int = 50_000
     default_max_output_tokens: int = 4096
     config_refresh_seconds: float = 5
 

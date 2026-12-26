@@ -1,21 +1,16 @@
 """Traces from the gateway to Postgres, with the real worker in between."""
 
 import asyncio
-import os
-import subprocess
-import sys
-import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
 import httpx2
 import pytest
 import redis
 from conftest import MockProviders
-from helpers import user
-from sqlalchemy import select, text
+from helpers import Client, rows, saved, user
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tomato.gateway.trace_queue import TraceQueue
@@ -23,54 +18,6 @@ from tomato.shared.redis import create_redis
 from tomato.shared.settings import Settings
 from tomato.shared.tables import TraceRow
 from tomato.shared.trace import DROPPED_KEY, STREAM, Trace
-
-Row = dict[str, Any]
-
-
-class Client:
-    """A team that sends requests."""
-
-    def __init__(self, url: str, key: str) -> None:
-        """Use a key that was just created."""
-        self.url = f"{url}/v1/chat/completions"
-        self.headers = {"authorization": f"Bearer {key}"}
-
-    def chat(self, headers: dict[str, str] | None = None, **body: object) -> httpx2.Response:
-        """Send one short message to gpt-6-luna, unless the body says otherwise."""
-        body = {"model": "gpt-6-luna", "messages": [user("hello")]} | body
-        return httpx2.post(self.url, json=body, headers=self.headers | (headers or {}))
-
-
-@pytest.fixture
-def client(
-    gateway_url: str,
-    new_key: Callable[..., str],
-    mock_providers: MockProviders,
-    trace_worker: None,
-) -> Client:
-    """A new team, with the worker running."""
-    return Client(gateway_url, new_key())
-
-
-async def rows(condition: Any) -> list[Row]:  # noqa: ANN401
-    """Saved traces, oldest first."""
-    engine = create_async_engine(Settings().database_url)
-    async with engine.connect() as connection:
-        query = select(TraceRow.__table__).where(condition).order_by(TraceRow.created_at)
-        found = (await connection.execute(query)).mappings().all()
-    await engine.dispose()
-    return [dict(row) for row in found]
-
-
-async def saved(response: httpx2.Response, within: float = 2) -> Row:
-    """The trace of a response. The time limit is a requirement, not a guess."""
-    trace_id = response.headers["x-tomato-trace-id"]
-    deadline = time.monotonic() + within
-    while time.monotonic() < deadline:
-        if found := await rows(TraceRow.id == trace_id):
-            return found[0]
-        await asyncio.sleep(0.02)
-    raise AssertionError(f"no trace after {within} seconds")
 
 
 async def test_a_plain_answer(client: Client) -> None:
@@ -264,13 +211,3 @@ async def test_traces_wait_for_redis(trace_worker: None) -> None:
     await reachable.aclose()
     await asyncio.sleep(0.5)
     assert len(await rows(TraceRow.id == trace.id)) == 1
-
-
-@pytest.fixture(scope="session")
-def trace_worker(stores: redis.Redis) -> Iterator[None]:
-    """The real worker, as its own process."""
-    env = os.environ | {"TRACE_RETRY_SECONDS": "0.2"}
-    process = subprocess.Popen([sys.executable, "-m", "tomato.workers.traces"], env=env)
-    yield
-    process.terminate()
-    process.wait(timeout=10)

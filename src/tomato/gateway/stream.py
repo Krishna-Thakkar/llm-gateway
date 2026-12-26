@@ -8,6 +8,7 @@ from typing import Any
 import orjson
 from starlette.types import Send
 
+from tomato.gateway.messages import summary
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.usage import Usage, estimate_tokens
 
@@ -29,30 +30,37 @@ class ProviderStream:
         self._rest = rest
         self._input_tokens = input_tokens
         self._reported: dict[str, Any] = {}
-        self._output_bytes = 0
+        self._text: list[str] = []
+        self._calls: dict[int, dict[str, str]] = {}
         self._finished = False
 
     async def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
-        """Yield every chunk from the beginning, and keep count."""
+        """Yield every chunk from the beginning, and remember what they say."""
         for chunk in self._early:
-            self._count(chunk)
+            self._note(chunk)
             yield chunk
         async for chunk in self._rest:
-            self._count(chunk)
+            self._note(chunk)
             yield chunk
         self._finished = True
 
-    def _count(self, chunk: dict[str, Any]) -> None:
-        """Note the usage and the size of the output."""
+    def _note(self, chunk: dict[str, Any]) -> None:
+        """Add a chunk to the usage and the message."""
         # Some providers repeat the usage so far. The last value is the right one.
         self._reported = chunk.get("usage") or self._reported
         for choice in chunk.get("choices") or []:
             delta = choice.get("delta") or {}
-            self._output_bytes += len((delta.get("content") or "").encode())
-            for call in delta.get("tool_calls") or []:
-                function = call.get("function") or {}
-                text = (function.get("name") or "") + (function.get("arguments") or "")
-                self._output_bytes += len(text.encode())
+            self._text.append(delta.get("content") or "")
+            for part in delta.get("tool_calls") or []:
+                call = self._calls.setdefault(part["index"], {"name": "", "arguments": ""})
+                for field in call:
+                    call[field] += (part.get("function") or {}).get(field) or ""
+
+    @property
+    def message(self) -> dict[str, Any]:
+        """The answer so far, as one message."""
+        calls = [{"function": call} for call in self._calls.values()]
+        return {"content": "".join(self._text), "tool_calls": calls}
 
     @property
     def usage(self) -> Usage:
@@ -60,7 +68,7 @@ class ProviderStream:
         reported = Usage.from_openai(self._reported)
         if self._finished and self._reported:
             return reported
-        written = estimate_tokens(self._output_bytes)
+        written = estimate_tokens(len(summary(self.message).encode()))
         return replace(
             reported,
             prompt_tokens=reported.prompt_tokens or self._input_tokens,
