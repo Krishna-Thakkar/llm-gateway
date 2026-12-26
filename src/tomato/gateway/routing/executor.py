@@ -148,8 +148,10 @@ class Executor:
             pause = self._pause_before_retry(error)
             if pause is None or len(call.attempts) >= self._settings.max_attempts:
                 raise
-        call.paused_seconds += pause
+        paused = time.perf_counter()
         await asyncio.sleep(pause)
+        # Measured, because a timer can end a little early or late.
+        call.paused_seconds += time.perf_counter() - paused
         return await self._attempt(call, model)
 
     def _pause_before_retry(self, error: ProviderError) -> float | None:
