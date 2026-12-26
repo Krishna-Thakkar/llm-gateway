@@ -47,7 +47,7 @@ function Results({ run }: { run: EvalReport }) {
   return (
     <section className="mb-10">
       <p className="mb-3">
-        Dataset {run.dataset}. An answer is correct if: {SCORERS[run.scorer].toLowerCase()}.
+        Dataset {run.dataset}. An answer is correct if {SCORERS[run.scorer]}.
       </p>
       {run.combinations.length === 0 ? (
         <Empty>No answer has arrived yet.</Empty>

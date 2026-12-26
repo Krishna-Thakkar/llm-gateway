@@ -17,11 +17,12 @@ import { count, moment } from "../format";
 import { Area, Button, Checkbox, Dialog, Empty, Field, PageHeader, Pending, Select } from "../ui";
 import { useCanEdit } from "../user";
 
+/** The end of the sentence "An answer is correct if". */
 export const SCORERS: Record<Dataset["scorer"], string> = {
-  exact: "Same text",
-  contains: "Contains the expected text",
-  json_field: "One field of a JSON answer",
-  judge: "A model compares the meaning",
+  exact: "it is the same text",
+  contains: "it contains the expected text",
+  json_field: "one field of its JSON is the same",
+  judge: "a model finds that it means the same",
 };
 
 const EXAMPLE = `{"variables": {"message": "The food never came"}, "expected": "approve"}
