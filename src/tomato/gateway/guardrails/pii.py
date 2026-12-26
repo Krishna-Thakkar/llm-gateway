@@ -32,6 +32,7 @@ MOBILE = groups(
     *[(10,), (5, 5), (3, 3, 4), (4, 3, 3), (4, 6), (6, 4), (2, 4, 4), (3, 4, 3), (3, 7), (2, 8)],
     *[(2, 2, 2, 2, 2), (4, 2, 2, 2), (2, 3, 5), (1,) * 10],
 )
+HEX = "[0-9A-Fa-f]"
 LANDLINE = groups((11,), (3, 8), (4, 7), (5, 6), (3, 4, 4), (4, 3, 4), (5, 3, 3))
 
 # The first pattern that fits at a position wins, so the narrow ones come first. The checks for
@@ -39,6 +40,8 @@ LANDLINE = groups((11,), (3, 8), (4, 7), (5, 6), (3, 4, 4), (4, 3, 4), (5, 3, 3)
 PATTERN = re.compile(
     "|".join(
         [
+            # Found first and kept, because parts of it often look like one of the numbers below.
+            rf"(?P<uuid>(?<![\w-])(?:{HEX}{{8}}-(?:{HEX}{{4}}-){{3}}{HEX}{{12}}|{HEX}{{32}})(?![\w-]))",
             r"(?P<email>(?<![\w.+%-])[\w.+%-]+@[\w-]+(?:\.[\w-]+)+)",
             r"(?P<pan>(?<![A-Za-z0-9])(?:[A-Za-z]{5}\d{4}[A-Za-z]"
             r"|[A-Z]{5}[ -]\d{4}[ -][A-Z])(?![A-Za-z0-9]))",
@@ -96,7 +99,7 @@ class Redactor:
         plain = line if line.isascii() else line.translate(DIGITS)
         parts, position = [], 0
         for match in PATTERN.finditer(plain):
-            if not inside_word(plain, match):
+            if match.lastgroup != "uuid" and not inside_word(plain, match):
                 parts += [line[position : match.start()], self._placeholder(match)]
                 position = match.end()
         return "".join([*parts, line[position:]])

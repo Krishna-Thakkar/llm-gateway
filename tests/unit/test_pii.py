@@ -102,6 +102,28 @@ def test_random_identifiers_stay() -> None:
     assert Redactor().text("tel9876543210, 9876543210x") == "tel[PHONE_1], [PHONE_1]x"
 
 
+@pytest.mark.parametrize(
+    "identifier",
+    [
+        "7dc07684-7261-4961-9746-9221715100bc",
+        "6A911965-5245-4992-912D-87CB62493085",
+        "0dd918aaf59140b8959e2b9221387334",
+        "f1a5b3c2-1111-4222-8333-987654321012",
+    ],
+)
+def test_uuids_stay(identifier: str) -> None:
+    """Their digits can look like a phone or Aadhaar number, but tools need the whole ID."""
+    text = f"Order {identifier}, please"
+    assert Redactor().text(text) == text
+
+
+def test_a_number_next_to_a_uuid() -> None:
+    """Only the UUID is left alone."""
+    text = "7dc07684-7261-4961-9746-9221715100bc 9876543210 7dc07684-7261-4961-9746-9876543210"
+    clean = "7dc07684-7261-4961-9746-9221715100bc [PHONE_1] 7dc07684-[AADHAAR_1]-[PHONE_1]"
+    assert Redactor().text(text) == clean
+
+
 def test_same_value_gets_same_placeholder() -> None:
     """The model can still tell two numbers apart, and see that two are the same."""
     redactor = Redactor()
