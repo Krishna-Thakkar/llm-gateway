@@ -79,7 +79,7 @@ flowchart LR
 | Durable state | Postgres 17, SQLAlchemy 2 async, Alembic | Handles config and traces at this size. ClickHouse is the next step for traces, see section 9 |
 | Queue | Redis Streams with consumer groups | Already running, with replay and acknowledgement. Kafka is not justified yet |
 | Embeddings | `potion-multilingual-128M`, a static model, on CPU | A table lookup instead of a neural network: about 0.1 ms per prompt, against about 60 ms for a small transformer on a 2-core server. Multilingual, because an English-only model scores unrelated Hindi prompts as similar |
-| UI | React, TypeScript, Vite, Tailwind, shadcn/ui, TanStack Query, Recharts | A static build needs no server. API types are generated from OpenAPI |
+| UI | React, TypeScript, Vite, Tailwind, TanStack Query, Recharts | A static build needs no server. API types are generated from OpenAPI. The pages need only forms, tables and dialogs, which browsers have built in, so there is no component library |
 | Tooling | uv, ruff, pytest, pnpm, Playwright, Docker Compose, GitHub Actions | |
 
 ### 2.4 Repository layout
@@ -149,6 +149,7 @@ Each feature lists behaviour, then the checks that prove it works.
 - `GET /v1/models` lists the models and routes a key can use.
 - `GET /v1/usage` returns a team's tokens, ₹ spent and budget left for the current month.
 - `POST /v1/feedback` attaches a score to a trace ID, for A/B metrics.
+- `X-Tomato-Session-Id` groups the requests of one conversation. It can be any text of up to 200 characters.
 - Keys are sent as `Authorization: Bearer <key>`. Only a SHA-256 hash is stored, and the key is shown once.
 - Errors use the OpenAI shape: `{"error": {"message", "type", "code", "param"}}`.
 
@@ -377,7 +378,7 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 
 ### 4.7 Observability
 
-**A trace for every request**, including blocked, rejected and cached ones: team, key, route, policy, prompt version, provider, model, each attempt with its reason, tokens, ₹ cost, cache result, guardrail actions, status, time to first token, total latency, gateway overhead, session ID, and redacted input and output.
+**A trace for every request**, including blocked, rejected and cached ones: team, key, route, policy, prompt version, provider, model, each attempt with its reason, models that an open breaker skipped, tokens, ₹ cost, cache result, guardrail actions, status, time to first token, total latency, gateway overhead, session ID, and redacted input and output. A request without a valid key belongs to no team, so it gets no trace.
 
 **Pipeline**
 
@@ -386,12 +387,12 @@ gateway → bounded in-memory queue → Redis Stream → trace worker → Postgr
 ```
 
 - Adding to the queue never waits. If it is full, the trace is dropped and a counter goes up. Budget totals are kept separately, so billing stays right.
-- The worker inserts in batches and acknowledges after commit. The trace ID is the primary key, so a repeated delivery does nothing.
+- The worker inserts in batches, and removes the entries from the stream after the commit. The trace ID is the primary key, so a repeated delivery does nothing. What is left in the stream is the backlog.
 - The stream has a maximum length, so a dead worker cannot fill Redis.
 
-**Overhead** is total time minus time spent waiting on the provider. The gateway's own timer cannot see time a request waits before the handler starts, so load tests also measure from the client side.
+**Overhead** is the time until the answer began, minus the time spent on providers, which includes the pause before a retry. The `x-tomato-overhead-ms` header has the same number. The gateway's own timer cannot see time a request waits before the handler starts, so load tests also measure from the client side.
 
-**Dashboard:** p50 and p95 latency, time to first token, gateway overhead, error rate, fallback rate, cache hit rate, spend by team, breaker state and trace queue lag, over 1 hour, 24 hours or 7 days.
+**Dashboard:** p50 and p95 latency, time to first token, gateway overhead, error rate, fallback rate, cache hit rate, spend by team, breaker state and trace queue lag, over 1 hour, 24 hours or 7 days. An error is a `5xx` or a stream that broke off. A `4xx` is counted apart, because a limit that works is not a failure.
 
 **Checks**
 - Stopping Postgres during a load test causes no request errors, and the traces appear after it returns.
@@ -472,6 +473,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 |---|---|
 | Login | `POST /api/login`, `POST /api/logout`, `GET /api/me` |
 | Teams and keys | `/api/teams`, `/api/teams/{id}`, `/api/teams/{id}/keys` |
+| Playground | `POST /api/playground/key` returns a key that works for one hour |
 | Models and routes | `/api/models`, `/api/routes`, `/api/breakers` |
 | Prompts | `/api/prompts`, `/api/prompts/{name}/versions`, `/api/prompts/{name}/promote` |
 | Evals | `/api/datasets`, `/api/eval-runs` |
@@ -482,6 +484,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 - `POST /api/eval/team` takes optional `rpm`, `budget_inr` and `blocked_topics`, creates a team with one key and returns `{"api_key": "..."}`. An empty or missing body works.
 - `GET /api/eval/providers` returns `{"providers": ["openai", ...]}`, the names the chaos header accepts.
 
+**Logins.** There is one admin and one viewer. Both come from environment variables, and the `users` table is made equal to them at every start. A viewer can read everything and use the playground, and cannot change anything. A session is a random token in an HTTP-only cookie, and only its hash is stored in Redis, for 24 hours. An address gets 10 login attempts in 15 minutes.
+
 **Config publishing.** The control plane writes to Postgres, then writes the team's full config to Redis, once under each of its keys, and sends a pub/sub message. Gateways also refresh every few seconds in case a message is lost. The control plane rewrites all config on startup and every 30 seconds, so an empty Redis repairs itself. Keys are live before the create call returns.
 
 ## 6. Data model
@@ -489,7 +493,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | Table | Key columns |
 |---|---|
 | `users` | email, password_hash, role |
-| `teams` | name, monthly_token_budget, monthly_budget_micro_inr, blocked_topics, cache settings, default_route |
+| `teams` | name, monthly_token_budget, monthly_budget_micro_inr, blocked_topics, cache settings, default_route, is_test |
 | `api_keys` | team_id, key_hash, prefix, rpm, revoked_at |
 | `models` | provider, name, capabilities, request_defaults, max_input_tokens, min_output_tokens, quality_score, default_ttft_ms, enabled |
 | `model_prices` | model_id, effective_from, input, cached_input, cache_write and output USD per million |
@@ -498,7 +502,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `prompt_versions` | prompt_id, version, messages, variables, created_by |
 | `datasets`, `dataset_items` | name; variables, expected, scorer |
 | `eval_runs`, `eval_results` | status, prompt versions, models; output, score, latency, tokens, cost |
-| `traces` | columns from section 4.7, attempts as JSON |
+| `traces` | columns from section 4.7, attempts as JSON. No foreign key to the team, so a trace is never refused |
 | `shadow_results` | trace_id, candidate model, output, latency, cost, similarity |
 | `feedback` | trace_id, score, comment |
 | `shop.orders`, `shop.refunds` | agent demo data in a separate schema |
@@ -519,6 +523,9 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
 | `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
 | `stream:traces`, `stream:jobs` | stream | Work for the workers |
+| `traces:dropped` | number | Traces lost because a gateway's queue was full |
+| `session:{hash}` | string | A login, for 24 hours |
+| `logins:{ip}` | number | Login attempts from an address, for 15 minutes |
 
 Keys used by one Lua script share the `{team}` hash tag, so they stay on one node if Redis becomes a cluster. The eviction policy only removes keys that have a TTL, so budgets are never evicted. The append-only file is on, so budgets survive a restart.
 

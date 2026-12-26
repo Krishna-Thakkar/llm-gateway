@@ -212,6 +212,10 @@ FastAPI over Postgres. It serves the admin UI, and it is the only service that c
 
 **Publishing.** A change is written to Postgres, then the affected config is written to Redis, then a message tells the gateways to reload it. The call returns only after the Redis write, so a new key works on its first request. The control plane also rewrites all config every 30 seconds, which repairs an empty Redis or a lost message without anyone noticing.
 
+**Login.** A session is a random token in a cookie that scripts cannot read. Redis holds only its hash, so a copy of Redis does not open the admin UI. The role is read from Postgres on every request, so a change applies at once. Passwords are hashed with scrypt in a thread, because one hash takes longer than the event loop should wait.
+
+**The UI is a static app.** Caddy serves the files, and the browser calls the same API that scripts can use. Its TypeScript types are generated from the API description, so a renamed field fails the build and not a page. The playground sends real requests to `/v1` with a key that works for an hour, so it shows what any other caller would get.
+
 **Prompts.** Versions never change once saved. A `production` label points to one version. Promoting moves the label, and rolling back moves it to an older version.
 
 **Evals.** The job worker sends each item through the gateway with the cache and fallback off. Every result has a unique key of run, item, version and model, so a restarted worker continues where it stopped.
@@ -226,7 +230,15 @@ Each arrow protects the step before it:
 
 - The memory queue means a slow Redis cannot slow a request. If it fills up, traces are dropped and counted.
 - The stream means Postgres can be down without losing traces. It has a maximum length, so it cannot fill Redis.
-- The worker inserts in batches and acknowledges after the commit. The trace ID is the primary key, so a repeated delivery does nothing.
+- The worker inserts in batches and removes the entries after the commit. The trace ID is the primary key, so a repeated delivery does nothing.
+
+**The backlog is easy to read.** Only unsaved traces are left in the stream. Its length is the backlog, and the ID of its first entry holds the time it was added. The overview page shows both.
+
+**One bad trace cannot block the rest.** Callers choose the session ID and the model name, so both are cut at 200 characters, and the NUL character, which Postgres refuses, is removed. The table has no foreign key to the team.
+
+**What a trace explains.** It has every attempt with its start, length, failure and cost, and the models that were skipped because their breaker was open. Without the second part, a request that went elsewhere without a failed attempt would look like a mistake.
+
+**Numbers on the overview** are computed from the traces table on every load. That is exact and simple at this size. Rollups per minute are the next step when the queries become slow.
 
 Budgets do not depend on traces. They are settled separately, so a dropped trace never changes what a team has spent.
 
@@ -260,6 +272,13 @@ erDiagram
         text[] blocked_topics
         jsonb cache_settings
         text default_route
+        bool is_test
+    }
+    users {
+        uuid id PK
+        text email UK
+        text password_hash
+        text role
     }
     api_keys {
         uuid id PK
@@ -307,13 +326,14 @@ erDiagram
     }
     traces {
         text id PK
-        uuid team_id FK
+        uuid team_id "no constraint"
         timestamptz created_at
         text provider
         text model
         jsonb attempts
+        text[] skipped
         bigint cost_micro_inr
-        int overhead_ms
+        float overhead_ms
         text cache_result
         text session_id
     }
@@ -342,6 +362,9 @@ erDiagram
 | `breakers` | hash with one field per scope and model | Each field after a quiet period |
 | `breaker-probe:{scope}:{model}` | string | After 30 seconds |
 | `stream:traces`, `stream:jobs` | stream | Capped by length |
+| `traces:dropped` | number of lost traces | Never |
+| `session:{hash}` | ID of a user | After 24 hours |
+| `logins:{ip}` | number of login attempts | After 15 minutes |
 
 The `{team}` part is a hash tag. It keeps the keys used by one Lua script on the same node if Redis becomes a cluster.
 

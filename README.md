@@ -5,14 +5,20 @@ An LLM gateway with one OpenAI-compatible API in front of OpenAI, Anthropic, Gem
 ```mermaid
 flowchart LR
     app[Your app<br/>any OpenAI SDK] -->|/v1| caddy[Caddy]
-    admin[Admin] -->|/api| caddy
+    admin[Admin UI] -->|/api| caddy
     caddy --> gateway[Gateway]
     caddy --> control[Control plane]
     control --> postgres[(Postgres)]
     control -->|publishes config| redis[(Redis)]
     gateway -->|reads config| redis
     gateway --> providers[OpenAI, Anthropic,<br/>Gemini, Groq]
+    gateway -->|traces| redis
+    redis --> worker[Trace worker] --> postgres
 ```
+
+![The overview page with latency, requests, spend by team and the state of every model](docs/images/overview.png)
+
+The numbers in the pictures come from `make seed` with mock providers.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) explains how it is built and why.
 - [docs/SPEC.md](docs/SPEC.md) lists every feature and the checks that prove it.
@@ -24,8 +30,16 @@ You need Docker and [uv](https://docs.astral.sh/uv/). No provider keys are neede
 ```bash
 make dev                               # starts everything on http://localhost:8080
 make verify URL=http://localhost:8080  # checks it from the outside
+make seed URL=http://localhost:8080    # creates demo teams and sends requests as them
 make stop
 ```
+
+Open http://localhost:8080 for the admin UI, and log in with one of these:
+
+| Email | Password | Can |
+|---|---|---|
+| `admin@example.com` | `admin` | Read and edit everything |
+| `viewer@example.com` | `viewer` | Read everything and use the playground |
 
 Create a team and send a request:
 
@@ -79,9 +93,26 @@ Every answer carries these headers:
 | `x-ratelimit-reset-requests` | When the next place becomes free |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
 
+To group the requests of one conversation, send the same `X-Tomato-Session-Id` with each of them.
+
+## Admin UI
+
+| Page | What it is for |
+|---|---|
+| Overview | Latency, errors, fallbacks and spend over an hour, a day or a week, and which circuit breakers are open |
+| Traces | Every request, with filters for result, team and model. A trace shows each attempt on a time axis |
+| Teams | Budgets, default route, API keys and what a team has used this month |
+| Playground | Send a request, pretend that a provider is down, and see where the request went |
+
+This is the trace of a request whose first provider failed twice:
+
+![A trace with two failed attempts, the attempt that answered, and the stream to the caller](docs/images/trace.png)
+
+A trace appears within 2 seconds. Saving it never slows the request: the gateway puts it in a Redis stream after the last byte, and a worker moves it to Postgres. When Postgres is down, requests go on and the traces wait in the stream.
+
 ## Limits and budgets
 
-Each key has a limit of requests per minute. Each team can have a monthly budget in rupees and in tokens. Create a team with its own limits like this:
+Each key has a limit of requests per minute. Each team can have a monthly budget in rupees and in tokens. Set them on the Teams page. A change applies to the next request. For a quick test, create a team with its own limits like this:
 
 ```bash
 curl -X POST localhost:8080/api/eval/team -d '{"rpm": 5, "budget_inr": 10}'
@@ -107,7 +138,7 @@ All teams together can spend at most `PLATFORM_DAILY_BUDGET_INR` a day, which pr
 You need an Ubuntu server that you can reach with SSH as root or as a user with sudo, and a domain name that points to it.
 
 ```bash
-cp .env.example .env                     # fill in the keys, a database password and the domain
+cp .env.example .env                     # fill in the keys, passwords, logins and the domain
 deploy/setup.sh ubuntu@your-server         # installs Docker and opens ports 22, 80 and 443
 scp .env ubuntu@your-server:/opt/tomato/.env
 deploy/deploy.sh ubuntu@your-server        # run again to update
@@ -121,21 +152,25 @@ make verify URL=https://your-domain
 | OpenAI-compatible chat API with streaming and tool calls | Done | [gateway/](src/tomato/gateway) | [test_openai_sdk.py](tests/contract/test_openai_sdk.py) |
 | Adapters for OpenAI, Anthropic, Gemini and Groq | Done | [providers/](src/tomato/gateway/providers) | [test_providers.py](tests/unit/test_providers.py) |
 | API keys per team, live as soon as they are created | Done | [config_store.py](src/tomato/gateway/config_store.py) | [test_gateway.py](tests/integration/test_gateway.py) |
-| Routing policies: cheapest, fastest, best quality | Done. Routes cannot be edited yet, because that needs the admin UI | [policy.py](src/tomato/gateway/routing/policy.py) | [test_policy.py](tests/unit/test_policy.py) |
+| Routing policies: cheapest, fastest, best quality | Done. The models of a route cannot be edited yet | [policy.py](src/tomato/gateway/routing/policy.py) | [test_policy.py](tests/unit/test_policy.py) |
 | Retries and fallback to another provider | Done | [executor.py](src/tomato/gateway/routing/executor.py) | [test_routing.py](tests/integration/test_routing.py) |
 | Circuit breaker per provider and model | Done | [breaker.py](src/tomato/gateway/routing/breaker.py) | [test_breaker.py](tests/integration/test_breaker.py) |
-| Rate limits per key, budgets per team | Done. Limits are set when a team is created and cannot be edited yet, because that needs the admin UI | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
+| Rate limits per key, budgets per team | Done | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
-| Traces and admin UI | Not started | | |
-| Guardrails and semantic cache | Not started | | |
+| A trace of every request | Partial. Prompts and answers are not saved, because personal data in them is not redacted yet | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
+| Admin UI with logins, overview, traces, teams and playground | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
+| Guardrails and semantic cache | Not started. Blocked topics can be saved for a team, but have no effect yet | | |
 | Prompt registry and evals | Not started | | |
 | Refund agent, MCP server | Not started | | |
 
 ## Development
 
 ```bash
-make test   # starts a throwaway Redis and Postgres, then runs all tests
-make lint
+make test    # starts a throwaway Redis and Postgres, then runs all tests
+make lint    # needs Node and pnpm for the TypeScript check
+make types   # run it after a change of the admin API
 ```
+
+To work on the UI, start the platform with `make dev`, then run `pnpm install && pnpm dev` in `web/`. It reloads on every change and uses the API of the running platform.
 
 Tests run against real Redis and Postgres. Providers are replaced by [mockllm](src/tomato/mockllm/app.py), which copies the quirks of each real API, such as Gemini leaving out the index of a streamed tool call.
