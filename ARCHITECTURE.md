@@ -184,13 +184,15 @@ A cached answer is served only when all three checks pass:
 
 1. **Same scope.** A hash of the whole request except the last user message and the stream flags. Hashing everything means a field added later cannot be forgotten.
 2. **Similar message.** Cosine similarity at or above the team's threshold.
-3. **Same critical details.** Numbers, dates, IDs, currencies, names, quoted text and negation words are equal.
+3. **Same meaning by rule.** Both messages ask the same kind of question and hold the same meaningful words, including numbers, names and negations. Unknown words count as meaningful, so doubt leads to a provider call.
 
-The third check exists because similarity cannot see it. "Refund within 7 days" and "refund within 30 days" look almost the same to an embedding model.
+The third check exists because similarity cannot see it. "Refund within 7 days" and "refund within 30 days" look almost the same to an embedding model. On 76 near misses that were held back while the rules were written, similarity alone served 65 wrong answers and the rules served none. The price is that 30 of 40 real paraphrases hit instead of 39. `scripts/calibrate_cache.py` repeats this measurement.
 
 The embedding model is a static lookup table that runs on the CPU. It loads as a memory-mapped file, so the workers on a server share one copy.
 
-The index is flat, which means every search is exact. It filters on the team first, so it only compares entries from that team. An approximate index starts to pay off at a much larger number of entries.
+Each team and scope has its own Redis vector set, so a search never touches another team's entries. Vector sets do not expire single entries. A sorted set beside each one holds the end times, the search filters on them, and each write removes what has ended. One Lua script changes both keys together.
+
+The answer is written after the last byte. The search is the second and last Redis trip before the provider call. If Redis fails there, the request counts as a miss and goes on.
 
 ## 8. Guardrails
 
@@ -358,7 +360,7 @@ erDiagram
 | `resv:{team}` | sorted set of open reservations | Each entry has its own deadline |
 | `platform:2026-12-25` | micro-rupees spent by all teams that day | Never |
 | `test-teams:{ip}` | number of test teams created | After an hour |
-| `cache:{team}:*` | hash with a vector | The team's cache TTL |
+| `cache:{team}:{scope}`, `cache:{team}:{scope}:until` | vector set, sorted set of end times | With the last answer in it |
 | `breakers` | hash with one field per scope and model | Each field after a quiet period |
 | `breaker-probe:{scope}:{model}` | string | After 30 seconds |
 | `stream:traces`, `stream:jobs` | stream | Capped by length |
@@ -397,6 +399,7 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | Traces can be dropped | Requests are never slowed by tracing | Gaps in traces under extreme load |
 | Settlement after the last byte | Lower latency | A crash at that moment loses one request's cost |
 | Redaction by pattern | Fast and predictable | Redacts some numbers that are not personal data |
+| Strict meaning rules in the cache | No wrong answer in the labelled pairs | About a quarter of real paraphrases still go to a provider |
 | Schema answers are not streamed live | The caller never sees invalid JSON | A slower first token for those requests |
 
 ## 15. Scaling up

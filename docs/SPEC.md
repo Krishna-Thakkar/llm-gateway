@@ -74,8 +74,8 @@ flowchart LR
 | Services | Python 3.13, FastAPI, uvicorn, uvloop | One language across all services. A Go gateway would be faster, but the 50 ms target does not need it |
 | Upstream HTTP | aiohttp client | Holds up better than httpx under many open streams. LiteLLM moved to it as its default transport after benchmarking both |
 | JSON | orjson | Every stream chunk is parsed once, so speed adds up |
-| Hot state | Redis 8 | Limits, budgets, cache, config copy and streams in one system. Vector search is built in |
-| Semantic cache store | Redis vector index | Keeps Postgres off the hot path and gives native TTL. pgvector would need a cleanup job and a second dependency per request |
+| Hot state | Redis 8 | Limits, budgets, cache, config copy and streams in one system. Vector sets are built in |
+| Semantic cache store | Redis vector sets | Keeps Postgres off the hot path, and every team has its own set. pgvector would be a second dependency for each request |
 | Durable state | Postgres 17, SQLAlchemy 2 async, Alembic | Handles config and traces at this size. ClickHouse is the next step for traces, see section 9 |
 | Queue | Redis Streams with consumer groups | Already running, with replay and acknowledgement. Kafka is not justified yet |
 | Embeddings | `potion-multilingual-128M`, a static model, on CPU | A table lookup instead of a neural network: about 0.1 ms per prompt, against about 60 ms for a small transformer on a 2-core server. Multilingual, because an English-only model scores unrelated Hindi prompts as similar |
@@ -292,34 +292,42 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 
 **A hit needs all of these:**
 
-1. **Same scope, matched exactly.** A hash of the team and the whole request except the last user message and the stream flags. Hashing everything means a field added later cannot be forgotten.
-2. **Similar last message.** Cosine similarity at or above the team's threshold.
-3. **Same critical details.** Numbers, dates, IDs, currencies, names, quoted text and negation words must match, and the two messages must not contain opposite words such as enable and disable. "Refund within 7 days" and "refund within 30 days" are close in meaning and need different answers.
+1. **Same scope, matched exactly.** A hash of the whole request except the last user message and the stream flags, kept under the team's own key. Hashing everything means a field added later cannot be forgotten.
+2. **Similar last message.** Cosine similarity at or above the team's threshold. This finds up to 5 candidates.
+3. **Same meaning by rule.** Both messages ask the same kind of question, and hold the same meaningful words. Numbers, dates, IDs, currencies, names, quoted text and negations count as meaningful, and their order counts where it changes the meaning. A word the rules do not know also counts, so doubt leads to a provider call and not to a wrong answer. "Refund within 7 days" and "refund within 30 days" are close in meaning and need different answers.
 
 **Never cached**
-- Requests where PII was redacted. Two customers' messages can become identical once their phone numbers are replaced.
-- Requests with tools, chaos mode or `Cache-Control: no-cache`.
+- Requests where PII was redacted. Two customers' messages can become identical once their phone numbers are replaced. An answer that holds personal data is not kept either.
+- Requests with tools, chaos mode, or `Cache-Control: no-cache` or `no-store`.
 - Time-sensitive questions, such as "today" or "right now".
+- Questions over 2,000 characters and prompts over 10,000 tokens.
 - Answers that were cut off, filtered or failed validation.
 
-**Settings per team:** on or off, threshold and TTL. Entries expire through Redis TTL. The team ID is a filter on every search as well as part of the scope hash, so one team can never read another's entries.
+**Settings per team:** on or off, threshold and TTL. A change applies to the next request.
 
-**Why similarity alone is not enough.** A prototype on 20 paraphrase pairs and 20 near-miss pairs showed that the two groups overlap. "Safe for people with a nut allergy" and "not safe for people with a nut allergy" scored about 0.99, higher than most real paraphrases, so no threshold can separate them.
+**Storage.** Each team and scope has its own Redis vector set, so a search cannot see another team's entries. Vector sets do not expire single entries, so a sorted set holds the end time of each one. A search filters on that time, and a write removes what has ended. A vector set was chosen over a search index because the index module stopped Redis with an illegal instruction inside Docker on Apple M4 machines, in every version tried from 8.4 to 8.12.
 
-| `potion-multilingual-128M`, threshold 0.80 | Paraphrases that hit | Near misses served wrongly |
+**Why similarity alone is not enough.** `scripts/calibrate_cache.py` scores labelled pairs in English, Hindi and Hinglish. The rules were written with one set of 64 paraphrases and 107 near misses. The other set, 40 paraphrases and 76 near misses, was held back and did not change the rules. At the default threshold of 0.70:
+
+| `potion-multilingual-128M` | Paraphrases that hit | Near misses served wrongly |
 |---|---|---|
-| Similarity only | 16 of 20 | 8 of 20 |
-| Similarity and critical details | 16 of 20 | 0 of 20 |
+| Held-back set, similarity only | 39 of 40 | 65 of 76 |
+| Held-back set, similarity and meaning | 30 of 40 | 0 of 76 |
+| First set, similarity and meaning | 31 of 64 | 0 of 107 |
 
-**Threshold.** Start at 0.80. The prototype set was small and the detail check was tuned on it, so `scripts/calibrate_cache.py` must use at least 100 pairs in English, Hindi and Hinglish, with half held back from tuning. It reports hit rate and wrong-hit rate per threshold, and the default is the lowest threshold with no wrong hits. Thresholds do not carry over between embedding models.
+No wrong hit in 76 pairs is not proof that there will never be one. It means the true rate is probably below 4%.
+
+**Threshold.** With the meaning rules there was no wrong hit at any threshold, so the default is the lowest value that loses no paraphrase of the held-back set. Thresholds do not carry over between embedding models, so the model is pinned to one revision with checksums.
 
 **Two things to get right**
-- Load the embedding table as a memory-mapped file so gateway workers share one copy. Loading it normally took about 1.3 GB per worker in the prototype.
+- Load the embedding table as a memory-mapped file so gateway workers share one copy. The tokenizer cannot be shared and takes about 790 MB in each worker.
 - Split words on spaces and hyphens. Python's `\w` breaks Hindi words at their vowel signs, so "नहीं" would never be recognised as a negation.
+
+**Headers.** `x-tomato-cache` is `hit`, `miss` or `skip`. A hit costs nothing, reports zero tokens, and its trace links to the request that was answered first.
 
 **Checks**
 - A paraphrase hits. The same prompt from another team misses.
-- Every near-miss pair in the labelled set misses.
+- Every near-miss pair in the labelled sets misses.
 - Entries expire after the TTL, and changing the threshold takes effect without a restart.
 - Hit rate and money saved appear on the dashboard for each team.
 
@@ -328,9 +336,9 @@ The hard part is not finding similar prompts. It is refusing to serve an answer 
 **PII redaction** covers phone numbers, email, Aadhaar and PAN.
 - It applies to every message role, tool arguments, tool results and prompt variables.
 - Values become placeholders such as `[PHONE_1]`. The same value gets the same placeholder within a request.
-- It matches on pattern and does not require a valid Aadhaar checksum. Redacting too much is safer than leaking.
+- It matches on pattern and does not require a valid Aadhaar checksum, and it covers both the 12-digit Aadhaar and the 16-digit virtual ID. Redacting too much is safer than leaking.
 - Original values are never restored into the response, so there is one simple rule: PII does not come back out.
-- Traces, logs and error reports store only redacted text. The validation error handler is replaced because the default one echoes the request body.
+- Traces keep the last message and the answer, after redaction. Logs and error reports hold no message text. The validation error handler is replaced because the default one echoes the request body.
 
 **Hindi text**
 - Devanagari digits (०-९) are converted to 0-9 before matching, with positions kept so the right characters are replaced.
@@ -519,7 +527,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `resv:{team}` | sorted set | Open reservations with expiry |
 | `platform:2026-12-25` | number | Micro-rupees spent by all teams on that day |
 | `test-teams:{ip}` | number | Test teams created from an address, for an hour |
-| `cache:{team}:*` | hash with vector | Semantic cache, with TTL |
+| `cache:{team}:{scope}` | vector set | Semantic cache of one team and one kind of request |
+| `cache:{team}:{scope}:until` | sorted set | When each cached answer ends |
 | `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
 | `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
 | `stream:traces`, `stream:jobs` | stream | Work for the workers |
@@ -589,7 +598,7 @@ These are predictions. The step-up load test confirms or corrects them, and the 
 
 ## 10. Deployment
 
-- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 600 MB for the embedding tokenizer.
+- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer.
 - Caddy gets certificates automatically and does not buffer streams.
 - `deploy/deploy.sh` pulls, builds, runs migrations and restarts. Containers have health checks, restart on failure and rotate their logs.
 - `scripts/seed.py` creates demo teams, prompts, datasets and orders, then sends real requests through the gateway. Dashboard data is never inserted by hand.

@@ -89,6 +89,7 @@ Every answer carries these headers:
 | `x-tomato-trace-id` | ID of the request |
 | `x-tomato-provider`, `x-tomato-model` | Who answered |
 | `x-tomato-fallback` | `true` if the first choice did not answer |
+| `x-tomato-cache` | `hit`, `miss`, or `skip` if the cache was not used |
 | `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests` | Requests per minute for this key, and how many are left |
 | `x-ratelimit-reset-requests` | When the next place becomes free |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
@@ -99,9 +100,9 @@ To group the requests of one conversation, send the same `X-Tomato-Session-Id` w
 
 | Page | What it is for |
 |---|---|
-| Overview | Latency, errors, fallbacks and spend over an hour, a day or a week, and which circuit breakers are open |
-| Traces | Every request, with filters for result, team and model. A trace shows each attempt on a time axis |
-| Teams | Budgets, default route, API keys and what a team has used this month |
+| Overview | Latency, errors, fallbacks, cache hits and spend over an hour, a day or a week, and which circuit breakers are open |
+| Traces | Every request, with filters for result, team and model. A trace shows each attempt on a time axis, the last message and the answer |
+| Teams | Budgets, default route, blocked topics, cache settings, API keys and what a team has used this month |
 | Playground | Send a request, pretend that a provider is down, and see where the request went |
 
 This is the trace of a request whose first provider failed twice:
@@ -133,6 +134,20 @@ curl localhost:8080/v1/usage -H "Authorization: Bearer $KEY"
 
 All teams together can spend at most `PLATFORM_DAILY_BUDGET_INR` a day, which protects the provider accounts.
 
+## Guardrails and cache
+
+Personal data is replaced before a request leaves the gateway. A provider, a log and a trace see `[PHONE_1]` and never the number. The placeholder stays in the answer.
+
+A team can have blocked topics. A message about one of them gets a `400` with code `blocked_topic`, also when it is asked indirectly:
+
+```bash
+curl -X POST localhost:8080/api/eval/team -d '{"blocked_topics": ["politics"]}'
+```
+
+With a `json_schema` response format, the gateway checks the answer itself. If it does not match, the model gets one chance to repair it. After that the caller gets a `502` with code `schema_validation_failed`.
+
+A question that means the same as an earlier one of the same team is answered from the cache, in any mix of English, Hindi and Hinglish wording that the rules can match. The cache is strict: a different number, name or negation is a different question. Send `Cache-Control: no-cache` to skip it. [ARCHITECTURE.md](ARCHITECTURE.md#7-semantic-cache) has the measurements.
+
 ## Run it on a server
 
 You need an Ubuntu server that you can reach with SSH as root or as a user with sudo, and a domain name that points to it.
@@ -157,9 +172,12 @@ make verify URL=https://your-domain
 | Circuit breaker per provider and model | Done | [breaker.py](src/tomato/gateway/routing/breaker.py) | [test_breaker.py](tests/integration/test_breaker.py) |
 | Rate limits per key, budgets per team | Done | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
-| A trace of every request | Partial. Prompts and answers are not saved, because personal data in them is not redacted yet | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
+| A trace of every request | Done. It keeps the last message and the answer after redaction, not the whole conversation | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
 | Admin UI with logins, overview, traces, teams and playground | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
-| Guardrails and semantic cache | Not started. Blocked topics can be saved for a team, but have no effect yet | | |
+| Redaction of phone numbers, email, Aadhaar and PAN | Partial. Digits in Devanagari are covered. Spelled-out digits, names and addresses are not yet | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
+| Blocked topics per team | Done | [topics.py](src/tomato/gateway/guardrails/topics.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
+| Validation and one repair of JSON schema answers | Done | [json_schema.py](src/tomato/gateway/guardrails/json_schema.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
+| Semantic cache per team | Done | [cache/](src/tomato/gateway/cache) | [test_cache.py](tests/integration/test_cache.py), [test_meaning.py](tests/unit/test_meaning.py) |
 | Prompt registry and evals | Not started | | |
 | Refund agent, MCP server | Not started | | |
 
@@ -169,6 +187,7 @@ make verify URL=https://your-domain
 make test    # starts a throwaway Redis and Postgres, then runs all tests
 make lint    # needs Node and pnpm for the TypeScript check
 make types   # run it after a change of the admin API
+make model   # downloads the embedding model of the cache, about 530 MB
 ```
 
 To work on the UI, start the platform with `make dev`, then run `pnpm install && pnpm dev` in `web/`. It reloads on every change and uses the API of the running platform.
