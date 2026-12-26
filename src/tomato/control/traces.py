@@ -1,0 +1,83 @@
+"""Finding and reading traces."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import ColumnElement, Select, or_, select
+
+from tomato.control.login import current_user
+from tomato.shared.errors import ApiError
+from tomato.shared.tables import TeamRow, TraceRow
+from tomato.shared.trace import Trace
+
+router = APIRouter(prefix="/api/traces", tags=["traces"], dependencies=[Depends(current_user)])
+
+Outcome = Literal["ok", "error", "refused", "fallback"]
+
+# The platform failed: no answer, or only half of one. A caller's mistake is not counted here.
+FAILED = or_(TraceRow.status >= 500, TraceRow.error_code == "stream_interrupted")
+# Bad requests and limits that did their job.
+REFUSED = TraceRow.status.between(400, 498)
+
+OUTCOMES: dict[Outcome, ColumnElement[bool]] = {
+    "ok": (TraceRow.status == 200) & TraceRow.error_code.is_(None),
+    "error": FAILED,
+    "refused": REFUSED,
+    "fallback": TraceRow.fallback,
+}
+
+
+class TraceView(Trace):
+    """A trace with the name of its team."""
+
+    team_name: str | None
+
+
+@router.get("")
+async def list_traces(
+    request: Request,
+    team_id: uuid.UUID | None = None,
+    model: str | None = None,
+    session_id: str | None = None,
+    outcome: Outcome | None = None,
+    before: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[TraceView]:
+    """The newest traces. For the next page, `before` is the time of the last one."""
+    query = with_team().order_by(TraceRow.created_at.desc()).limit(limit)
+    if team_id:
+        query = query.where(TraceRow.team_id == team_id)
+    if model:
+        query = query.where(TraceRow.model == model)
+    if session_id:
+        query = query.where(TraceRow.session_id == session_id)
+    if outcome:
+        query = query.where(OUTCOMES[outcome])
+    if before:
+        query = query.where(TraceRow.created_at < before)
+    async with request.app.state.sessions() as session:
+        return [to_view(row, name) for row, name in await session.execute(query)]
+
+
+@router.get("/{trace_id}")
+async def show_trace(request: Request, trace_id: str) -> TraceView:
+    """One trace."""
+    async with request.app.state.sessions() as session:
+        found = (await session.execute(with_team().where(TraceRow.id == trace_id))).first()
+    if not found:
+        message = "There is no such trace. A new one can take a second or two to appear"
+        raise ApiError(404, message, "not_found")
+    return to_view(*found)
+
+
+def with_team() -> Select[Any]:
+    """Traces and the names of their teams."""
+    return select(TraceRow, TeamRow.name).outerjoin(TeamRow, TeamRow.id == TraceRow.team_id)
+
+
+def to_view(row: TraceRow, team_name: str | None) -> TraceView:
+    """A row in the shape of the API."""
+    values = {column.key: getattr(row, column.key) for column in TraceRow.__table__.columns}
+    return TraceView.model_validate(values | {"team_id": str(row.team_id), "team_name": team_name})

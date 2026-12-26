@@ -13,7 +13,6 @@ from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from tomato.gateway.config_store import ConfigStore
-from tomato.gateway.errors import RETRY_SOON, ApiError
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
@@ -22,6 +21,7 @@ from tomato.gateway.routing.policy import candidates, expected_usage, route_for
 from tomato.gateway.stream import STREAM_INTERRUPTED, ProviderStream, send_stream
 from tomato.gateway.usage import cost_micro_inr
 from tomato.shared.config import KeyConfig
+from tomato.shared.errors import RETRY_SOON, ApiError
 from tomato.shared.ids import new_trace_id
 from tomato.shared.settings import Settings
 

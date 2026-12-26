@@ -6,15 +6,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tomato.control import test_hooks
+from tomato.control import login, metrics, playground, teams, test_hooks, traces
 from tomato.control.catalog import add_missing_models
 from tomato.control.publisher import Publisher
-from tomato.shared.errors import describe, error_body
+from tomato.shared.errors import ApiError, describe, error_body, on_api_error
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 
@@ -31,6 +32,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis = create_redis(settings)
     async with sessions() as session:
         await add_missing_models(session)
+        await playground.add_playground_team(session, settings.test_team_budget_inr)
+        await login.save_users(session, login.configured_users(settings))
     publisher = Publisher(sessions, redis, settings.provider_names)
     app.state.settings = settings
     app.state.sessions = sessions
@@ -43,17 +46,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await engine.dispose()
 
 
-async def on_invalid_input(_: Request, error: ValidationError) -> JSONResponse:
+async def on_invalid_input(
+    _: Request, error: ValidationError | RequestValidationError
+) -> JSONResponse:
     """Name the field that is wrong, without repeating its value."""
-    field, reason = describe(error)
+    if isinstance(error, ValidationError):
+        field, reason = describe(error)
+    else:
+        first = error.errors()[0]
+        # The location begins with the part of the request, such as `body`.
+        field, reason = ".".join(str(part) for part in first["loc"][1:]), first["msg"]
     body = error_body(f"{field}: {reason}", "invalid_request_error", "invalid_value", field)
     return JSONResponse(body, status_code=422)
 
 
 async def on_redis_error(_: Request, error: RedisError) -> JSONResponse:
-    """A change that did not reach Redis is not live yet, so the caller must not think it is."""
+    """A change may be in the database without being live, so the caller must not think it is."""
     log.error("Redis is unreachable: %s", error)
-    message = "Redis is unreachable, so the change is not live"
+    message = "Redis is unreachable. A change is not live until it is back"
     body = error_body(message, "server_error", "not_published")
     return JSONResponse(body, status_code=503)
 
@@ -61,7 +71,9 @@ async def on_redis_error(_: Request, error: RedisError) -> JSONResponse:
 def create_app() -> FastAPI:
     """Build the app. Test hooks are left out completely unless they are switched on."""
     app = FastAPI(title="Tomato control plane", lifespan=lifespan)
+    app.add_exception_handler(ApiError, on_api_error)
     app.add_exception_handler(ValidationError, on_invalid_input)
+    app.add_exception_handler(RequestValidationError, on_invalid_input)
     app.add_exception_handler(RedisError, on_redis_error)
 
     @app.get("/healthz")
@@ -69,6 +81,8 @@ def create_app() -> FastAPI:
         """Liveness check."""
         return {"status": "ok"}
 
+    for page in (login, teams, traces, metrics, playground):
+        app.include_router(page.router)
     if get_settings().enable_test_hooks:
         app.include_router(test_hooks.router)
     return app

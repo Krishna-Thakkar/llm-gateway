@@ -15,11 +15,10 @@ import orjson
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from tomato.shared.config import BREAKERS_KEY
 from tomato.shared.settings import Settings
 
 log = logging.getLogger(__name__)
-
-BREAKERS_KEY = "breakers"
 
 # Broken means that waiting will not help, for example because our own key was refused.
 Result = Literal["ok", "failed", "broken"]

@@ -19,6 +19,7 @@ from tomato.shared.config import (
     TeamConfig,
     api_key_key,
 )
+from tomato.shared.ids import hash_key, new_api_key
 from tomato.shared.tables import ApiKeyRow, ModelRow, TeamRow
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,15 @@ class Publisher:
         """Write one team's keys. They work from the moment this returns."""
         async with self._lock:
             await self._write([team])
+
+    async def publish_temporary_key(
+        self, team: TeamRow, key_id: str, rpm: int, seconds: int
+    ) -> str:
+        """A key that only Redis knows. It stops working by itself, and leaves nothing behind."""
+        key = new_api_key()
+        config = KeyConfig(id=key_id, rpm=rpm, team=to_team_config(team))
+        await self._redis.set(api_key_key(hash_key(key)), config.model_dump_json(), ex=seconds)
+        return key
 
     async def publish_all(self) -> None:
         """Write the catalog and every team."""

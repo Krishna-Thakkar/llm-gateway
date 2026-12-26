@@ -11,6 +11,13 @@ services:
     depends_on:
       mockllm: { condition: service_healthy }
 
+  control:
+    environment:
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: admin
+      VIEWER_EMAIL: viewer@example.com
+      VIEWER_PASSWORD: viewer
+
   mockllm:
     extends: { file: compose.yml, service: control }
     command: uvicorn tomato.mockllm.app:app --host 0.0.0.0 --port 8000 --no-access-log

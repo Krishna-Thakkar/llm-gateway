@@ -15,6 +15,9 @@ from tomato.shared.settings import Settings
 
 StartService = Callable[..., str]
 
+ADMIN = ("admin@example.com", "admin-password")
+VIEWER = ("viewer@example.com", "viewer-password")
+
 
 def free_port() -> int:
     """Ask the system for an unused port."""
@@ -106,7 +109,14 @@ def stores() -> redis.Redis:
 @pytest.fixture(scope="session")
 def control_url(stores: redis.Redis, start_service: StartService) -> str:
     """The control plane with test hooks on, republishing every second."""
-    env = {"ENABLE_TEST_HOOKS": "true", "CONFIG_REPUBLISH_SECONDS": "1"}
+    env = {
+        "ENABLE_TEST_HOOKS": "true",
+        "CONFIG_REPUBLISH_SECONDS": "1",
+        "ADMIN_EMAIL": ADMIN[0],
+        "ADMIN_PASSWORD": ADMIN[1],
+        "VIEWER_EMAIL": VIEWER[0],
+        "VIEWER_PASSWORD": VIEWER[1],
+    }
     return start_service("control", env)
 
 

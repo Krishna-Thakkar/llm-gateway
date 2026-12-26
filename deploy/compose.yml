@@ -67,6 +67,10 @@ services:
     environment:
       <<: *database-env
       ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      VIEWER_EMAIL: ${VIEWER_EMAIL:-}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

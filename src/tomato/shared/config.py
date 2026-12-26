@@ -10,6 +10,8 @@ Policy = Literal["cheapest", "fastest", "best_quality"]
 
 CATALOG_KEY = "cfg:catalog"
 CHANGED_CHANNEL = "cfg:changed"
+# A hash with the state of every circuit breaker. The gateways write it.
+BREAKERS_KEY = "breakers"
 
 
 def api_key_key(key_hash: str) -> str:

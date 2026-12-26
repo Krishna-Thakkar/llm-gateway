@@ -11,7 +11,6 @@ from redis.exceptions import RedisError
 
 from tomato.gateway.background import Background
 from tomato.gateway.config_store import ConfigStore
-from tomato.gateway.errors import RETRY_SOON, ApiError, on_api_error
 from tomato.gateway.limits.limits import Limits
 from tomato.gateway.pipeline import ChatCompletions, authenticate
 from tomato.gateway.providers.registry import create_adapters
@@ -19,6 +18,7 @@ from tomato.gateway.routing.breaker import Breakers
 from tomato.gateway.routing.executor import Executor
 from tomato.gateway.routing.latency import Latencies
 from tomato.gateway.trace_queue import TraceQueue
+from tomato.shared.errors import RETRY_SOON, ApiError, on_api_error
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 

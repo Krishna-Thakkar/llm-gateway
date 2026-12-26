@@ -4,22 +4,21 @@ import asyncio
 import logging
 import math
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from importlib.resources import files
 
 from redis.asyncio import Redis
 from redis.commands.core import AsyncScript
 from redis.exceptions import RedisError
 
-from tomato.gateway.errors import RETRY_SOON, ApiError
+from tomato.shared.budgets import budget_key, month_of, platform_key, reset_of
 from tomato.shared.config import KeyConfig, TeamConfig
+from tomato.shared.errors import RETRY_SOON, ApiError
 from tomato.shared.money import MICRO, to_inr
 from tomato.shared.settings import Settings
 
 log = logging.getLogger(__name__)
 
-# India has one time zone and no daylight saving.
-INDIA = timezone(timedelta(hours=5, minutes=30), "IST")
 # The SDKs retry a 429 by default, which is pointless until the next month or day.
 NO_RETRY = {"x-should-retry": "false"}
 
@@ -58,7 +57,7 @@ class Limits:
             raise ApiError(503, message, "platform_budget_exceeded", None, NO_RETRY)
         team = key.team
         now = datetime.now(UTC)
-        spent_key, reservations_key = budget_key(team, now), f"resv:{{{team.id}}}"
+        spent_key, reservations_key = budget_key(team.id, now), f"resv:{{{team.id}}}"
         reservation = f"{request_id}:{tokens}:{cost}"
         names = [f"rl:{{{team.id}}}:{key.id}", spent_key, reservations_key]
         arguments = [
@@ -114,7 +113,7 @@ class Limits:
         """What a team has used this month, and what is left."""
         now = datetime.now(UTC)
         fields = ["prompt_tokens", "completion_tokens", "micro_inr"]
-        values = await self._redis.hmget(budget_key(team, now), fields)
+        values = await self._redis.hmget(budget_key(team.id, now), fields)
         prompt, completion, micro = (int(value or 0) for value in values)
         budget = team.monthly_budget_micro_inr
         return {
@@ -161,24 +160,3 @@ def budget_error(
         f"It starts again on {reset.day} {reset:%B %Y}"
     )
     return ApiError(429, message, code, None, headers | NO_RETRY)
-
-
-def month_of(moment: datetime) -> str:
-    """The month in India, which is the month a budget is for."""
-    return f"{moment.astimezone(INDIA):%Y-%m}"
-
-
-def reset_of(moment: datetime) -> datetime:
-    """The start of the next month in India."""
-    first = moment.astimezone(INDIA).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return (first + timedelta(days=32)).replace(day=1)
-
-
-def budget_key(team: TeamConfig, moment: datetime) -> str:
-    """Redis key of what a team has used in a month."""
-    return f"budget:{{{team.id}}}:{month_of(moment)}"
-
-
-def platform_key() -> str:
-    """Redis key of what all teams together have spent today."""
-    return f"platform:{datetime.now(INDIA):%Y-%m-%d}"

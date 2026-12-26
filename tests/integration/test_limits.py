@@ -8,9 +8,10 @@ from datetime import UTC, datetime
 import pytest
 from redis.asyncio import Redis
 
-from tomato.gateway.errors import ApiError
-from tomato.gateway.limits.limits import Admission, Limits, month_of, reset_of
+from tomato.gateway.limits.limits import Admission, Limits
+from tomato.shared.budgets import month_of, reset_of
 from tomato.shared.config import KeyConfig, TeamConfig
+from tomato.shared.errors import ApiError
 from tomato.shared.money import MICRO
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import Settings

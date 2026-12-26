@@ -79,6 +79,20 @@ class Settings(BaseSettings):
     config_refresh_seconds: float = 5
 
     config_republish_seconds: float = 30
+
+    # Logins for the admin UI. A user without a password does not exist.
+    admin_email: str = ""
+    admin_password: SecretStr = SecretStr("")
+    viewer_email: str = ""
+    viewer_password: SecretStr = SecretStr("")
+    session_seconds: int = 24 * 3600
+    # Tries allowed from one address before it has to wait until the window is over.
+    login_tries: int = 10
+    login_window_seconds: int = 900
+
+    playground_key_seconds: int = 3600
+    playground_rpm: int = 60
+
     enable_test_hooks: bool = False
     test_team_rpm: int = 600
     test_team_budget_inr: int = 50

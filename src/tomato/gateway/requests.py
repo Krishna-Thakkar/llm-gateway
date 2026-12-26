@@ -15,8 +15,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 from starlette.requests import Request
 
-from tomato.gateway.errors import ApiError
-from tomato.shared.errors import describe
+from tomato.shared.errors import ApiError, describe
 
 Name = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 
