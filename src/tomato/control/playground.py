@@ -8,12 +8,9 @@ import uuid
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tomato.control.login import current_user
-from tomato.control.teams import find_team, new_team, save_team
-from tomato.shared.money import MICRO
-from tomato.shared.tables import TeamRow
+from tomato.control.teams import find_team
 
 router = APIRouter(prefix="/api/playground", tags=["playground"])
 
@@ -39,13 +36,3 @@ async def create_playground_key(request: Request) -> PlaygroundKey:
         team, "playground", settings.playground_rpm, seconds
     )
     return PlaygroundKey(api_key=key, expires_in_seconds=seconds)
-
-
-async def add_playground_team(session: AsyncSession, budget_inr: int) -> None:
-    """Create the team on the first start. After that, admins can change it like any other."""
-    if await session.get(TeamRow, TEAM_ID):
-        return
-    team = new_team("Playground")
-    team.id = TEAM_ID
-    team.monthly_budget_micro_inr = budget_inr * MICRO
-    await save_team(session, team)

@@ -109,6 +109,25 @@ class Limits:
         except RedisError as error:
             log.error("Lost the cost of a request, %d micro-rupees: %s", cost, error)
 
+    async def charge(
+        self, team_id: str, prompt_tokens: int, completion_tokens: int, cost: int
+    ) -> None:
+        """Add a cost that nobody reserved. Used for calls that the gateway makes for itself."""
+        name = budget_key(team_id, datetime.now(UTC))
+        used = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "micro_inr": cost,
+        }
+        try:
+            async with self._redis.pipeline(transaction=True) as pipeline:
+                for field, amount in used.items():
+                    pipeline.hincrby(name, field, amount)
+                pipeline.incrby(platform_key(), cost)
+                self._platform_spent = (await pipeline.execute())[-1]
+        except RedisError as error:
+            log.error("Lost the cost of the gateway's own call, %d micro-rupees: %s", cost, error)
+
     async def usage(self, team: TeamConfig) -> dict[str, object]:
         """What a team has used this month, and what is left."""
         now = datetime.now(UTC)

@@ -172,6 +172,7 @@ def gateway_url(control_url: str, mock_url: str, start_service: StartService) ->
         "ENABLE_TEST_HOOKS": "true",
         "BREAKER_COOLDOWN_SECONDS": "1",
         "BREAKER_REFRESH_SECONDS": "0.05",
+        "TOPIC_TIMEOUT_SECONDS": "0.5",
     }
     return start_service("gateway", env)
 

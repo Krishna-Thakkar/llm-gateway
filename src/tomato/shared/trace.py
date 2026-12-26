@@ -1,7 +1,7 @@
 """The trace of one request, as it travels from the gateway to the database."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel
 
@@ -20,6 +20,9 @@ def clean(max_length: int) -> AfterValidator:
 
 Label = Annotated[str, clean(MAX_LABEL_LENGTH)]
 Text = Annotated[str, clean(MAX_TEXT_LENGTH)]
+
+
+TopicCheck = Literal["passed", "blocked", "failed"]
 
 
 class TraceAttempt(BaseModel):
@@ -52,6 +55,10 @@ class Trace(BaseModel):
     output: Text | None = None
     # Kinds of personal data that were replaced, such as `phone`.
     redacted: list[str] = []
+    # Empty for teams without blocked topics. After a failed check the request went on.
+    topic_check: TopicCheck | None = None
+    # Whether a model was asked to correct an answer that did not match the JSON schema.
+    repaired: bool = False
     # The route that decided the order of the models, and its policy at that time.
     route: str | None = None
     policy: str | None = None

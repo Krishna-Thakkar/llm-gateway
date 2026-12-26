@@ -10,6 +10,12 @@ def text_of(content: str | list[dict[str, Any]] | None) -> str:
     return content or ""
 
 
+def last_question(messages: list[dict[str, Any]]) -> str:
+    """The text of the last message that a user wrote."""
+    users = (message for message in reversed(messages) if message["role"] == "user")
+    return text_of(next(users, {}).get("content"))
+
+
 def summary(message: dict[str, Any]) -> str:
     """What a message says or does, in one text: its content, and the tools it calls."""
     calls = [call["function"] for call in message.get("tool_calls") or []]

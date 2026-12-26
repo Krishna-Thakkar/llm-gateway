@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     # The pause after Redis or Postgres did not take a batch.
     trace_retry_seconds: float = 1
 
+    # Small models that look for blocked topics. The fastest one is asked first.
+    topic_models: str = "gpt-6-luna,claude-haiku-5-5,gemini-3.5-flash-lite,openai/gpt-oss-20b"
+    # After this the request goes on, and its trace says that the check failed.
+    topic_timeout_seconds: float = 2
+    topic_verdicts_kept: int = 10_000
+
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000
     # Larger requests are searched for personal data in a thread, so that they delay nobody else.
@@ -104,6 +110,11 @@ class Settings(BaseSettings):
     def provider_names(self) -> list[str]:
         """The providers in use, in the order they were listed."""
         return [name.strip() for name in self.providers.split(",") if name.strip()]
+
+    @property
+    def topic_model_names(self) -> list[str]:
+        """The models that look for blocked topics."""
+        return [name.strip() for name in self.topic_models.split(",") if name.strip()]
 
 
 @lru_cache

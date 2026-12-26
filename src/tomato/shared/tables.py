@@ -152,6 +152,8 @@ class TraceRow(Base):
     input: Mapped[str | None]
     output: Mapped[str | None]
     redacted: Mapped[list[str]]
+    topic_check: Mapped[str | None]
+    repaired: Mapped[bool]
     route: Mapped[str | None]
     policy: Mapped[str | None]
     provider: Mapped[str | None]

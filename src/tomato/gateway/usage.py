@@ -24,6 +24,17 @@ class Usage:
     # True if the provider did not say, for example because the caller left early.
     estimated: bool = False
 
+    def __add__(self, other: "Usage") -> "Usage":
+        """The usage of two calls together."""
+        return Usage(
+            prompt_tokens=self.prompt_tokens + other.prompt_tokens,
+            completion_tokens=self.completion_tokens + other.completion_tokens,
+            cached_tokens=self.cached_tokens + other.cached_tokens,
+            cache_write_tokens=self.cache_write_tokens + other.cache_write_tokens,
+            reasoning_tokens=self.reasoning_tokens + other.reasoning_tokens,
+            estimated=self.estimated or other.estimated,
+        )
+
     @classmethod
     def from_openai(cls, raw: dict[str, Any]) -> "Usage":
         """Read a usage object. Tokens missing from the parts but in the total are reasoning."""

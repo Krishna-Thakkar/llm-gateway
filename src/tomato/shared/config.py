@@ -1,5 +1,6 @@
 """The config that the control plane publishes to Redis and the gateway reads."""
 
+import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -90,6 +91,10 @@ class TeamConfig(BaseModel):
     blocked_topics: list[str] = []
     default_route: str
     routes: dict[str, Route] = Field(default_factory=dict)
+
+
+# Pays for calls that the gateway makes for itself. Admins see it like any other team.
+PLATFORM_TEAM = TeamConfig(id=str(uuid.UUID(int=2)), name="Platform", default_route="cheapest")
 
 
 class KeyConfig(BaseModel):

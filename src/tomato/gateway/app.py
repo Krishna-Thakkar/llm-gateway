@@ -11,6 +11,7 @@ from redis.exceptions import RedisError
 
 from tomato.gateway.background import Background
 from tomato.gateway.config_store import ConfigStore
+from tomato.gateway.guardrails.topics import TopicGuard
 from tomato.gateway.limits.limits import Limits
 from tomato.gateway.pipeline import ChatCompletions, authenticate
 from tomato.gateway.providers.registry import create_adapters
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.background = background
         app.state.traces = TraceQueue(redis, settings)
         app.state.executor = Executor(adapters, breakers, latencies, background, settings)
+        app.state.topics = TopicGuard(app.state.executor, latencies, settings)
         refreshing = [
             asyncio.create_task(app.state.config.run()),
             asyncio.create_task(breakers.run()),

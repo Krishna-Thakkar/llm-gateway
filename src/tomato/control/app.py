@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,7 +16,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from tomato.control import login, metrics, playground, teams, test_hooks, traces
 from tomato.control.catalog import add_missing_models
 from tomato.control.publisher import Publisher
+from tomato.shared.config import PLATFORM_TEAM
 from tomato.shared.errors import ApiError, describe, error_body, on_api_error
+from tomato.shared.money import MICRO
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 
@@ -32,7 +35,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis = create_redis(settings)
     async with sessions() as session:
         await add_missing_models(session)
-        await playground.add_playground_team(session, settings.test_team_budget_inr)
+        budget = settings.test_team_budget_inr * MICRO
+        await teams.add_fixed_team(session, playground.TEAM_ID, "Playground", budget)
+        # Without a budget of its own, because the limit for the whole platform already covers it.
+        platform_id = uuid.UUID(PLATFORM_TEAM.id)
+        await teams.add_fixed_team(session, platform_id, PLATFORM_TEAM.name, None)
         await login.save_users(session, login.configured_users(settings))
     publisher = Publisher(sessions, redis, settings.provider_names)
     app.state.settings = settings

@@ -4,8 +4,10 @@ import asyncio
 import time
 from collections.abc import Coroutine
 from contextlib import aclosing
+from dataclasses import replace
 from typing import Any
 
+from jsonschema_rs import Validator
 from redis.exceptions import RedisError
 from starlette.datastructures import State
 from starlette.requests import ClientDisconnect, Request
@@ -13,13 +15,15 @@ from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from tomato.gateway.config_store import ConfigStore
-from tomato.gateway.messages import summary
+from tomato.gateway.guardrails.json_schema import create_validator, find_problems, repair_request
+from tomato.gateway.limits.limits import NO_RETRY
+from tomato.gateway.messages import last_question, summary
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
-from tomato.gateway.routing.executor import Call, Executor
+from tomato.gateway.routing.executor import Answer, Attempt, Call, Executor
 from tomato.gateway.routing.policy import candidates, expected_usage, route_for
-from tomato.gateway.stream import STREAM_INTERRUPTED, ProviderStream, send_stream
+from tomato.gateway.stream import STREAM_INTERRUPTED, ProviderStream, replay, send_stream
 from tomato.gateway.usage import cost_micro_inr
 from tomato.shared.config import KeyConfig
 from tomato.shared.errors import RETRY_SOON, ApiError
@@ -86,6 +90,7 @@ class ChatCompletions:
         record.input = summary(chat["messages"][-1])
         record.stream = bool(chat.get("stream"))
         record.route = route_for(chat, record.key.team)
+        validator = create_validator(chat)
         expected = expected_usage(chat)
         models = candidates(chat, expected, record.route, catalog, state.latencies, record.day)
         if not models:
@@ -96,38 +101,92 @@ class ChatCompletions:
         if request.headers.get("x-tomato-no-fallback", "").lower() == "true":
             models = models[:1]
         failing = failing_provider(request, self._settings)
-        team_id = record.key.team.id
-        record.call = Call(chat, models, team_id, expected.prompt_tokens, failing)
         cost = cost_micro_inr(expected, models[0].price_on(record.day), self._settings.inr_per_usd)
         tokens = expected.prompt_tokens + expected.completion_tokens
         record.admission = await state.limits.admit(record.key, record.trace_id, tokens, cost)
         if record.admission:
             request.state.headers |= record.admission.headers
-        await self._respond(request, record, send)
+        if record.key.team.blocked_topics:
+            await self._check_topics(state, chat, record, failing)
+        call = Call(chat, models, record.key.team.id, expected.prompt_tokens, failing)
+        try:
+            if validator:
+                answer = await self._checked_answer(state.executor, record, call, validator)
+            else:
+                record.calls.append(call)
+                answer = await state.executor.run(call)
+        except ProviderError as error:
+            raise final_error(error, record.attempts) from error
+        await self._send(request, record, answer, send)
+
+    async def _check_topics(
+        self, state: State, chat: dict[str, Any], record: RequestRecord, failing: str | None
+    ) -> None:
+        """Refuse a question about a topic that the team has blocked."""
+        topics = record.key.team.blocked_topics
+        question = last_question(chat["messages"])
+        verdict = await state.topics.check(topics, question, state.config.catalog, failing)
+        record.topic_call = verdict.call
+        record.topic_check = "failed" if verdict.failed else "passed"
+        if verdict.topic:
+            record.topic_check = "blocked"
+            message = f"This team does not allow questions about: {verdict.topic}"
+            raise ApiError(400, message, "blocked_topic", "messages")
+
+    async def _checked_answer(
+        self, executor: Executor, record: RequestRecord, call: Call, validator: Validator
+    ) -> Answer:
+        """An answer that matches the JSON schema, after one repair at most.
+
+        It is never streamed from the provider, because only a whole answer can be checked.
+        """
+        first = replace(call, request=call.request | {"stream": False})
+        record.calls.append(first)
+        answer = await executor.run(first)
+        message = answer.content["choices"][0]["message"]
+        problems = find_problems(validator, message)
+        if not problems:
+            return answer
+        record.repaired = True
+        again = Call(
+            repair_request(first.request, message, problems),
+            [answer.model, *(model for model in first.models if model is not answer.model)],
+            first.team_id,
+            first.input_tokens,
+            first.failing_provider,
+        )
+        record.calls.append(again)
+        answer = await executor.run(again)
+        if find_problems(validator, answer.content["choices"][0]["message"]):
+            message = "The answer did not match the JSON schema, and one repair did not help"
+            raise ApiError(502, message, "schema_validation_failed", None, NO_RETRY)
+        return answer
 
     def _finish(self, state: State, record: RequestRecord) -> None:
         """Charge the team and queue the trace. The caller already has the last byte."""
         trace = record.to_trace(self._settings.inr_per_usd)
+        used = {
+            "prompt_tokens": trace.prompt_tokens,
+            "completion_tokens": trace.completion_tokens,
+            "cost": trace.cost_micro_inr,
+        }
         if record.admission:
-            settling = state.limits.settle(
-                record.admission,
-                prompt_tokens=trace.prompt_tokens,
-                completion_tokens=trace.completion_tokens,
-                cost=trace.cost_micro_inr,
-            )
             # Not awaited, because a caller who leaves would cancel it.
-            state.background.start(settling)
+            state.background.start(state.limits.settle(record.admission, **used))
         state.traces.add(trace)
+        if record.topic_call:
+            check = record.topic_check_trace(self._settings.inr_per_usd)
+            charging = state.limits.charge(
+                check.team_id, check.prompt_tokens, check.completion_tokens, check.cost_micro_inr
+            )
+            state.background.start(charging)
+            state.traces.add(check)
 
-    async def _respond(self, request: Request, record: RequestRecord, send: Send) -> None:
-        """Get an answer from the first provider that has one, and send it."""
-        call = record.call
-        executor: Executor = request.app.state.executor
-        try:
-            answer = await executor.run(call)
-        except ProviderError as error:
-            raise final_error(error, call) from error
-        model = answer.model
+    async def _send(
+        self, request: Request, record: RequestRecord, answer: Answer, send: Send
+    ) -> None:
+        """Send an answer in the form that the caller asked for."""
+        model, content = answer.model, answer.content
         record.begin_answer(model)
         head = {
             "id": f"chatcmpl-{record.trace_id}",
@@ -140,27 +199,27 @@ class ChatCompletions:
             "x-tomato-fallback": "true" if record.fallback else "false",
             "x-tomato-overhead-ms": f"{record.overhead_ms:.1f}",
         }
-        if isinstance(answer.content, ProviderStream):
-            options = call.request.get("stream_options") or {}
-            include_usage = bool(options.get("include_usage"))
+        call = record.calls[-1]
+        include_usage = bool((call.request.get("stream_options") or {}).get("include_usage"))
+        if isinstance(content, ProviderStream):
             # A caller who leaves early is no sign of a failing provider.
             complete = True
             try:
-                async with aclosing(answer.content) as stream:
+                async with aclosing(content) as stream:
                     complete = await send_stream(send, stream, head, headers, include_usage)
             finally:
-                executor.finish_stream(call, answer.content, complete)
-                record.answer = answer.content.message
+                request.app.state.executor.finish_stream(call, content, complete)
+                record.answer = content.message
             if not complete:
                 record.error_code = STREAM_INTERRUPTED
         else:
-            record.answer = answer.content["choices"][0]["message"]
-            body = head | {
-                "object": "chat.completion",
-                "choices": answer.content["choices"],
-                "usage": call.attempts[-1].usage.to_openai(),
-            }
-            await JSONResponse(body, headers=headers)(request.scope, request.receive, send)
+            record.answer = content["choices"][0]["message"]
+            body = {"choices": content["choices"], "usage": record.usage.to_openai()}
+            if record.stream:
+                await send_stream(send, replay(body), head, headers, include_usage)
+            else:
+                body = head | {"object": "chat.completion"} | body
+                await JSONResponse(body, headers=headers)(request.scope, request.receive, send)
         record.status = 200
 
 
@@ -177,11 +236,11 @@ def failing_provider(request: Request, settings: Settings) -> str | None:
     return provider
 
 
-def final_error(error: ProviderError, call: Call) -> ApiError:
+def final_error(error: ProviderError, attempts: list[Attempt]) -> ApiError:
     """What the caller gets when no provider had an answer."""
     if error.kind == "bad_request":
         return ApiError(400, error.message, "provider_rejected_request")
-    tried = ", ".join(f"{a.model.name} ({a.failure})" for a in call.attempts)
+    tried = ", ".join(f"{a.model.name} ({a.failure})" for a in attempts)
     message = f"No provider could answer. Tried: {tried}"
     return ApiError(503, message, "providers_unavailable", None, RETRY_SOON)
 

@@ -81,6 +81,26 @@ class ProviderStream:
         await self._rest.aclose()
 
 
+def replay(completion: dict[str, Any]) -> ProviderStream:
+    """A whole answer in the form of a stream, for a caller who asked for one."""
+    choice = completion["choices"][0]
+    delta = {name: value for name, value in choice["message"].items() if value is not None}
+    if calls := delta.get("tool_calls"):
+        delta["tool_calls"] = [call | {"index": index} for index, call in enumerate(calls)]
+    end = {"index": 0, "delta": {}, "finish_reason": choice["finish_reason"]}
+    chunks = [
+        {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+        {"choices": [end], "usage": completion["usage"]},
+    ]
+    return ProviderStream(chunks, nothing(), 0)
+
+
+async def nothing() -> AsyncGenerator[dict[str, Any]]:
+    """A stream that ends at once."""
+    return
+    yield
+
+
 async def wait_for_first_token(
     chunks: AsyncGenerator[dict[str, Any]], limit_seconds: float, input_tokens: int
 ) -> ProviderStream:

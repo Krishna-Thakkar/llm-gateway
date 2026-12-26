@@ -11,8 +11,9 @@ from tomato.gateway.limits.limits import Admission
 from tomato.gateway.messages import summary
 from tomato.gateway.routing.executor import Attempt, Call
 from tomato.gateway.usage import Usage, cost_micro_inr
-from tomato.shared.config import KeyConfig, Model, Route
-from tomato.shared.trace import Trace, TraceAttempt
+from tomato.shared.config import PLATFORM_TEAM, KeyConfig, Model, Route
+from tomato.shared.ids import new_trace_id
+from tomato.shared.trace import TopicCheck, Trace, TraceAttempt
 
 # Known from nginx. No caller ever sees it.
 CALLER_LEFT = 499
@@ -38,7 +39,12 @@ class RequestRecord:
     stream: bool = False
     route: Route | None = None
     first_choice: str | None = None
-    call: Call | None = None
+    # The call that gets the answer, and one more if the answer had to be repaired.
+    calls: list[Call] = field(default_factory=list)
+    # A small model that looked for blocked topics. The platform pays for it.
+    topic_call: Call | None = None
+    topic_check: TopicCheck | None = None
+    repaired: bool = False
     admission: Admission | None = None
     answered_by: Model | None = None
     answer_began: float | None = None
@@ -53,14 +59,20 @@ class RequestRecord:
 
     @property
     def attempts(self) -> list[Attempt]:
-        """Every call to a provider so far."""
-        return self.call.attempts if self.call else []
+        """Every try to get an answer from a provider so far."""
+        return [attempt for call in self.calls for attempt in call.attempts]
+
+    @property
+    def usage(self) -> Usage:
+        """Tokens of all attempts together."""
+        return sum((attempt.usage for attempt in self.attempts if attempt.usage), Usage())
 
     @property
     def skipped(self) -> list[str]:
         """Models with an open breaker, except one that was tried anyway as the last resort."""
         tried = {attempt.model.name for attempt in self.attempts}
-        return [name for name in self.call.skipped if name not in tried] if self.call else []
+        skipped = dict.fromkeys(name for call in self.calls for name in call.skipped)
+        return [name for name in skipped if name not in tried]
 
     @property
     def fallback(self) -> bool:
@@ -71,7 +83,8 @@ class RequestRecord:
     def overhead_ms(self) -> float:
         """Time until the answer began, or until now, that was not spent waiting for providers."""
         end = self.answer_began or time.perf_counter()
-        waited = self.call.waited_seconds if self.call else 0
+        calls = [*self.calls, self.topic_call] if self.topic_call else self.calls
+        waited = sum(call.waited_seconds for call in calls)
         return (end - self.started - waited) * 1000
 
     def begin_answer(self, model: Model) -> None:
@@ -81,8 +94,12 @@ class RequestRecord:
 
     def to_trace(self, inr_per_usd: Decimal) -> Trace:
         """Close the record. Attempts without a usage are filled in, so the caller can charge."""
-        attempts = [self._to_attempt(attempt, inr_per_usd) for attempt in self.attempts]
-        usages = [attempt.usage for attempt in self.attempts if attempt.usage]
+        attempts = [
+            self._to_attempt(attempt, call.input_tokens, inr_per_usd)
+            for call in self.calls
+            for attempt in call.attempts
+        ]
+        usage = self.usage
         first_token = self.answer_began if self.stream else None
         return Trace(
             id=self.trace_id,
@@ -104,25 +121,51 @@ class RequestRecord:
             attempts=attempts,
             skipped=self.skipped,
             redacted=sorted(self.redactor.kinds),
-            prompt_tokens=sum(usage.prompt_tokens for usage in usages),
-            completion_tokens=sum(usage.completion_tokens for usage in usages),
-            cached_tokens=sum(usage.cached_tokens for usage in usages),
-            usage_estimated=any(usage.estimated for usage in usages),
+            topic_check=self.topic_check,
+            repaired=self.repaired,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cached_tokens=usage.cached_tokens,
+            usage_estimated=usage.estimated,
             cost_micro_inr=sum(attempt.cost_micro_inr for attempt in attempts),
             first_token_ms=first_token and self._since_start(first_token),
             total_ms=self._since_start(time.perf_counter()),
             overhead_ms=round(self.overhead_ms, 2),
         )
 
+    def topic_check_trace(self, inr_per_usd: Decimal) -> Trace:
+        """The call that looked for blocked topics, as a request of the platform's own team."""
+        last = self.topic_call.attempts[-1] if self.topic_call.attempts else None
+        failed = self.topic_check == "failed"
+        check = RequestRecord(
+            new_trace_id(),
+            KeyConfig(id="topic-check", rpm=0, team=PLATFORM_TEAM),
+            session_id=None,
+            started=last.started if last else self.started,
+            requested_model=self.topic_call.request["model"],
+            input=self.input,
+            answer={"content": self.topic_check},
+            calls=[self.topic_call],
+            status=503 if failed else 200,
+            error_code="topic_check_failed" if failed else None,
+        )
+        if last and not failed:
+            check.answered_by = last.model
+            check.first_choice = self.topic_call.models[0].name
+            check.answer_began = last.started + last.seconds
+        return check.to_trace(inr_per_usd)
+
     def _since_start(self, moment: float) -> float:
         """Milliseconds between the arrival of the request and a moment."""
         return round((moment - self.started) * 1000, 2)
 
-    def _to_attempt(self, attempt: Attempt, inr_per_usd: Decimal) -> TraceAttempt:
+    def _to_attempt(
+        self, attempt: Attempt, input_tokens: int, inr_per_usd: Decimal
+    ) -> TraceAttempt:
         """An attempt with its cost."""
         if attempt.usage is None and attempt.failure is None:
             # The caller left before the answer began. By then the provider has the prompt.
-            attempt.usage = Usage(prompt_tokens=self.call.input_tokens, estimated=True)
+            attempt.usage = Usage(prompt_tokens=input_tokens, estimated=True)
         usage = attempt.usage or Usage()
         price = attempt.model.price_on(self.day)
         return TraceAttempt(

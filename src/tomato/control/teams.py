@@ -238,6 +238,18 @@ def new_team(name: str) -> TeamRow:
     )
 
 
+async def add_fixed_team(
+    session: AsyncSession, team_id: uuid.UUID, name: str, budget_micro_inr: int | None
+) -> None:
+    """Create a team that the platform needs, on the first start. Later, admins can change it."""
+    if await session.get(TeamRow, team_id):
+        return
+    team = new_team(name)
+    team.id = team_id
+    team.monthly_budget_micro_inr = budget_micro_inr
+    await save_team(session, team)
+
+
 def add_key(team: TeamRow, rpm: int) -> str:
     """Give a team a new key and return it. It cannot be read again later."""
     key = new_api_key()
