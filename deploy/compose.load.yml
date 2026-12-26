@@ -1,0 +1,17 @@
+# Added on top of compose.yml and compose.dev.yml by `make load`: a platform of its own for the load
+# test, which nobody can reach from outside.
+name: tomato-load
+services:
+  caddy:
+    ports: !reset []
+
+  mockllm:
+    # One instance would be the first thing to get slow.
+    scale: 4
+
+  load:
+    image: tomato
+    pull_policy: never
+    profiles: [load]
+    entrypoint: python loadtest/client.py
+    volumes: [../loadtest:/app/loadtest:ro]

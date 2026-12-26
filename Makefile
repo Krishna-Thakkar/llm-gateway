@@ -1,4 +1,4 @@
-.PHONY: dev stop model test-stores test lint types seed verify
+.PHONY: dev stop model test-stores test lint types seed load verify
 DEV = POSTGRES_PASSWORD=dev AGENT_API_KEY=tmt_dev MCP_TOKEN=dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
@@ -30,6 +30,9 @@ types: ## Generate the types of the web app from the control plane's API
 
 seed: ## Create demo teams and send requests as them: make seed URL=http://localhost:8080
 	uv run --locked python scripts/seed.py $(URL)
+
+load: ## Measure the gateway on this machine, about 15 minutes: make load MACHINE="MacBook Pro"
+	uv run --locked python loadtest/run.py "$(MACHINE)"
 
 verify: ## Check a running deployment: make verify URL=https://example.com
 	uv run --locked python scripts/verify_live.py $(URL)
