@@ -6,7 +6,7 @@ from collections.abc import Callable
 import httpx2
 import pytest
 import redis
-from conftest import StartService
+from conftest import LOGINS, StartService
 from helpers import MODELS
 
 from tomato.shared.config import CATALOG_KEY, Catalog, KeyConfig, api_key_key
@@ -86,7 +86,7 @@ def test_hooks_do_not_exist_when_switched_off(
     stores: redis.Redis, start_service: StartService
 ) -> None:
     """They create teams without a login, so a normal deployment must not have them."""
-    url = start_service("control", {"ENABLE_TEST_HOOKS": "false"})
+    url = start_service("control", {"ENABLE_TEST_HOOKS": "false"} | LOGINS)
     assert httpx2.post(f"{url}/api/eval/team").status_code == 404
     assert httpx2.get(f"{url}/api/eval/providers").status_code == 404
 
@@ -95,7 +95,7 @@ def test_one_address_cannot_create_teams_without_end(
     stores: object, start_service: StartService
 ) -> None:
     """The endpoint is open to everyone while test hooks are on."""
-    env = {"ENABLE_TEST_HOOKS": "true", "TEST_TEAMS_PER_IP_PER_HOUR": "2"}
+    env = {"ENABLE_TEST_HOOKS": "true", "TEST_TEAMS_PER_IP_PER_HOUR": "2"} | LOGINS
     url = f"{start_service('control', env)}/api/eval/team"
     # The address is set by the proxy in front.
     first, second = {"x-forwarded-for": "192.0.2.1"}, {"x-forwarded-for": "192.0.2.2"}

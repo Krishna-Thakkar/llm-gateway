@@ -19,6 +19,13 @@ StartService = Callable[..., str]
 
 ADMIN = ("admin@example.com", "admin-password")
 VIEWER = ("viewer@example.com", "viewer-password")
+# For every control plane, because one that starts makes the users in the table equal to its own.
+LOGINS = {
+    "ADMIN_EMAIL": ADMIN[0],
+    "ADMIN_PASSWORD": ADMIN[1],
+    "VIEWER_EMAIL": VIEWER[0],
+    "VIEWER_PASSWORD": VIEWER[1],
+}
 
 
 def free_port() -> int:
@@ -131,12 +138,8 @@ def control_url(stores: redis.Redis, start_service: StartService) -> str:
     env = {
         "ENABLE_TEST_HOOKS": "true",
         "CONFIG_REPUBLISH_SECONDS": "1",
-        "ADMIN_EMAIL": ADMIN[0],
-        "ADMIN_PASSWORD": ADMIN[1],
-        "VIEWER_EMAIL": VIEWER[0],
-        "VIEWER_PASSWORD": VIEWER[1],
     }
-    return start_service("control", env)
+    return start_service("control", env | LOGINS)
 
 
 def log_in(url: str, login: tuple[str, str]) -> httpx2.Client:
