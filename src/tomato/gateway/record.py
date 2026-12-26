@@ -44,6 +44,7 @@ class RequestRecord:
     finish_reason: str | None = None
     stream: bool = False
     route: Route | None = None
+    variant: str | None = None
     first_choice: str | None = None
     # The call that gets the answer, and one more if the answer had to be repaired.
     calls: list[Call] = field(default_factory=list)
@@ -138,6 +139,7 @@ class RequestRecord:
             output=self.answer and self.redactor.text(summary(self.answer)),
             route=self.route.name if self.route else None,
             policy=self.route.policy if self.route else None,
+            variant=self.variant,
             provider=self.answered_by.provider if self.answered_by else None,
             model=self.answered_by.name if self.answered_by else None,
             fallback=self.fallback,

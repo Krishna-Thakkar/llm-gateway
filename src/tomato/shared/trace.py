@@ -6,6 +6,9 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel
 
 STREAM = "stream:traces"
+# The fields of an entry in the stream. Each entry has one of them.
+TRACE_FIELD = "trace"
+FEEDBACK_FIELD = "feedback"
 # How many traces were given up because the queue in a gateway's memory was full.
 DROPPED_KEY = "traces:dropped"
 
@@ -74,6 +77,8 @@ class Trace(BaseModel):
     # The route that decided the order of the models, and its policy at that time.
     route: str | None = None
     policy: str | None = None
+    # The side of the route's A/B test, if the request was part of one.
+    variant: str | None = None
     # Who answered. Empty if nobody did, or if the answer came from the cache.
     provider: str | None = None
     model: str | None = None
@@ -96,3 +101,14 @@ class Trace(BaseModel):
     total_ms: float
     # Time until the answer began, without the time spent waiting for providers.
     overhead_ms: float
+
+
+class Feedback(BaseModel):
+    """What a caller thought of an answer."""
+
+    team_id: str
+    trace_id: str
+    # From 0, which is bad, to 1, which is good.
+    score: float
+    comment: Text | None = None
+    created_at: datetime

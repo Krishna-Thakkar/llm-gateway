@@ -10,8 +10,8 @@ from sqlalchemy import ColumnElement, Select, or_, select
 from tomato.control.login import current_user
 from tomato.shared.errors import ApiError
 from tomato.shared.ranges import Range, TimeSpan, resolve
-from tomato.shared.tables import TeamRow, TraceRow
-from tomato.shared.trace import Outcome, Trace
+from tomato.shared.tables import FeedbackRow, TeamRow, TraceRow
+from tomato.shared.trace import Feedback, Outcome, Trace
 
 router = APIRouter(prefix="/api/traces", tags=["traces"], dependencies=[Depends(current_user)])
 
@@ -33,6 +33,12 @@ class TraceView(Trace):
     """A trace with the name of its team."""
 
     team_name: str | None
+
+
+class TraceDetails(TraceView):
+    """A trace with what the caller thought of the answer."""
+
+    feedback: Feedback | None
 
 
 @router.get("")
@@ -67,14 +73,23 @@ async def list_traces(
 
 
 @router.get("/{trace_id}")
-async def show_trace(request: Request, trace_id: str) -> TraceView:
+async def show_trace(request: Request, trace_id: str) -> TraceDetails:
     """One trace."""
     async with request.app.state.sessions() as session:
         found = (await session.execute(with_team().where(TraceRow.id == trace_id))).first()
-    if not found:
-        message = "There is no such trace. A new one can take a second or two to appear"
-        raise ApiError(404, message, "not_found")
-    return to_view(*found)
+        if not found:
+            message = "There is no such trace. A new one can take a second or two to appear"
+            raise ApiError(404, message, "not_found")
+        view = to_view(*found)
+        row = await session.get(FeedbackRow, (uuid.UUID(view.team_id), trace_id))
+    feedback = row and Feedback(
+        team_id=view.team_id,
+        trace_id=trace_id,
+        score=row.score,
+        comment=row.comment,
+        created_at=row.created_at,
+    )
+    return TraceDetails(**view.model_dump(), feedback=feedback)
 
 
 def within(span: TimeSpan) -> ColumnElement[bool]:

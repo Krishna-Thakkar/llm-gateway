@@ -101,6 +101,8 @@ class RouteRow(Base):
     policy: Mapped[str]
     # Names of models. An empty list means all of them.
     candidates: Mapped[list[str]] = mapped_column(default=list)
+    # An `AbTest`, which is explained in `shared/config.py`.
+    ab_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class ModelRow(Base):
@@ -260,6 +262,7 @@ class TraceRow(Base):
     saved_micro_inr: Mapped[int] = mapped_column(BigInteger)
     route: Mapped[str | None]
     policy: Mapped[str | None]
+    variant: Mapped[str | None]
     provider: Mapped[str | None]
     model: Mapped[str | None]
     fallback: Mapped[bool]
@@ -276,3 +279,19 @@ class TraceRow(Base):
     first_token_ms: Mapped[float | None]
     total_ms: Mapped[float]
     overhead_ms: Mapped[float]
+
+
+class FeedbackRow(Base):
+    """What a caller thought of an answer.
+
+    There is no foreign key, because it can arrive before the trace. The team is part of the key,
+    so nobody can replace the feedback of another team.
+    """
+
+    __tablename__ = "feedback"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    trace_id: Mapped[str] = mapped_column(primary_key=True)
+    score: Mapped[float]
+    comment: Mapped[str | None]
+    created_at: Mapped[datetime]

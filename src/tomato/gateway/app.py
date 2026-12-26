@@ -13,6 +13,7 @@ from tomato.gateway.background import Background
 from tomato.gateway.cache.embedder import Embedder
 from tomato.gateway.cache.semantic import SemanticCache
 from tomato.gateway.config_store import ConfigStore
+from tomato.gateway.feedback import router as feedback_router
 from tomato.gateway.guardrails.topics import TopicGuard
 from tomato.gateway.limits.limits import Limits
 from tomato.gateway.pipeline import ChatCompletions, authenticate
@@ -39,6 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         latencies = Latencies(settings.latency_weight, settings.latency_idle_seconds)
         background = Background()
         # Opening the model takes about half a second, so it happens once and before any request.
+        app.state.settings = settings
+        app.state.redis = redis
         app.state.cache = SemanticCache(redis, Embedder(settings.embedding_model_dir), settings)
         app.state.config = ConfigStore(redis, settings.config_refresh_seconds)
         app.state.latencies = latencies
@@ -65,6 +68,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Tomato gateway", lifespan=lifespan, openapi_url=None)
 app.add_exception_handler(ApiError, on_api_error)
 app.add_route("/v1/chat/completions", ChatCompletions(get_settings()), methods=["POST"])
+app.include_router(feedback_router)
 
 
 @app.get("/v1/models")

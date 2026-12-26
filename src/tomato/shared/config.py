@@ -1,7 +1,7 @@
 """The config that the control plane publishes to Redis and the gateway reads."""
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -77,12 +77,33 @@ class Catalog(BaseModel):
     models: dict[str, Model] = {}
 
 
+class Variant(BaseModel):
+    """One side of an A/B test: a model, a version of the prompt, or both."""
+
+    name: str
+    # Its share of the traffic is this divided by the sum of all weights.
+    weight: int
+    model: str | None = None
+    prompt_version: int | None = None
+
+
+class AbTest(BaseModel):
+    """Splits the traffic of a route between variants."""
+
+    # The prompt whose versions are compared. Without one, only models are.
+    prompt: str | None = None
+    variants: list[Variant]
+    # Set again whenever the test changes, so that a report never mixes two tests.
+    started_at: datetime
+
+
 class Route(BaseModel):
     """A named way to choose a model. No candidates means every model in the catalog."""
 
     name: str
     policy: Policy = "cheapest"
     candidates: list[str] = []
+    ab: AbTest | None = None
 
 
 class TeamConfig(BaseModel):

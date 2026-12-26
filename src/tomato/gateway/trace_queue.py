@@ -9,7 +9,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from tomato.shared.settings import Settings
-from tomato.shared.trace import DROPPED_KEY, STREAM, Trace
+from tomato.shared.trace import DROPPED_KEY, STREAM, TRACE_FIELD, Trace
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ class TraceQueue:
                 async with self._redis.pipeline(transaction=False) as pipeline:
                     for trace in batch:
                         length = self._settings.trace_stream_length
-                        pipeline.xadd(STREAM, {"trace": trace}, maxlen=length)
+                        pipeline.xadd(STREAM, {TRACE_FIELD: trace}, maxlen=length)
                     if dropped:
                         pipeline.incrby(DROPPED_KEY, dropped)
                     await pipeline.execute()

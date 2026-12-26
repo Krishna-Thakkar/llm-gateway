@@ -24,6 +24,7 @@ TEAM = {
     "blocked_topics": [],
     "default_route": "cheapest",
 }
+ROUTE = {"policy": "cheapest", "candidates": [], "ab": None}
 
 
 @pytest.fixture
@@ -100,7 +101,16 @@ def test_guessing_passwords_is_slow(control_url: str, stores: redis.Redis) -> No
 # Roles
 
 
-READS = ["/api/me", "/api/teams", "/api/traces", "/api/metrics/overview", "/api/breakers"]
+READS = [
+    "/api/me",
+    "/api/teams",
+    "/api/traces",
+    "/api/metrics/overview",
+    "/api/breakers",
+    "/api/models",
+    "/api/routes",
+    "/api/ab-reports",
+]
 
 
 @pytest.mark.parametrize("path", READS)
@@ -119,8 +129,11 @@ def test_a_viewer_cannot_change_anything(viewer: httpx2.Client, team: dict[str, 
         viewer.post(f"{path}/keys", json={"rpm": 1}),
         viewer.put(f"{path}/keys/{uuid.uuid4()}", json={"rpm": 1}),
         viewer.delete(f"{path}/keys/{uuid.uuid4()}"),
+        viewer.post("/api/routes", json=ROUTE | {"team_id": team["id"], "name": "mine"}),
+        viewer.put(f"/api/routes/{uuid.uuid4()}", json=ROUTE),
+        viewer.delete(f"/api/routes/{uuid.uuid4()}"),
     ]
-    assert [response.status_code for response in responses] == [403] * 5
+    assert [response.status_code for response in responses] == [403] * 8
 
 
 # Teams and keys

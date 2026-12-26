@@ -1,20 +1,20 @@
-"""Moves traces from the Redis stream to Postgres. Run with `python -m tomato.workers.traces`."""
+"""Moves traces and feedback from Redis to Postgres. Run with `python -m tomato.workers.traces`."""
 
 import asyncio
 import logging
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import Settings, get_settings
-from tomato.shared.tables import TraceRow
-from tomato.shared.trace import STREAM, Trace
+from tomato.shared.tables import FeedbackRow, TraceRow
+from tomato.shared.trace import FEEDBACK_FIELD, STREAM, TRACE_FIELD, Feedback, Trace
 
 log = logging.getLogger(__name__)
 
@@ -73,26 +73,46 @@ class TraceWorker:
 
     async def _save(self, entries: list[Entry]) -> None:
         """Store a batch, and only then remove it from the stream."""
-        rows = [row for entry in entries if (row := to_row(entry))]
-        if rows:
-            async with self._engine.begin() as connection:
+        found = [item for entry in entries if (item := read(entry))]
+        traces = [item.model_dump() for item in found if isinstance(item, Trace)]
+        # One statement cannot change a row twice, so only the newest of a batch goes in.
+        feedback = {
+            (item.team_id, item.trace_id): item.model_dump()
+            for item in found
+            if isinstance(item, Feedback)
+        }
+        async with self._engine.begin() as connection:
+            if traces:
                 # An entry that was delivered twice changes nothing.
-                await connection.execute(insert(TraceRow).on_conflict_do_nothing(), rows)
+                await connection.execute(insert(TraceRow).on_conflict_do_nothing(), traces)
+            if feedback:
+                await connection.execute(save_feedback(list(feedback.values())))
         await self._redis.xackdel(STREAM, GROUP, *(entry_id for entry_id, _ in entries))
 
 
-def to_row(entry: Entry) -> dict[str, Any] | None:
-    """The table row for an entry, or None if there is nothing to save."""
+def save_feedback(rows: list[dict[str, Any]]) -> Insert:
+    """Add feedback, or replace what the team said about the same answer before."""
+    adding = insert(FeedbackRow).values(rows)
+    return adding.on_conflict_do_update(
+        index_elements=[FeedbackRow.team_id, FeedbackRow.trace_id],
+        set_={name: adding.excluded[name] for name in ("score", "comment", "created_at")},
+    )
+
+
+def read(entry: Entry) -> BaseModel | None:
+    """What an entry holds, or None if there is nothing to save."""
     entry_id, fields = entry
     if not fields:
         # The stream was too long, so this entry was removed before it was saved.
         return None
     try:
-        return Trace.model_validate_json(fields[b"trace"]).model_dump()
+        if text := fields.get(FEEDBACK_FIELD.encode()):
+            return Feedback.model_validate_json(text)
+        return Trace.model_validate_json(fields[TRACE_FIELD.encode()])
     except ValidationError as error:
         # Without the values, because they come from a caller.
         problems = error.errors(include_input=False, include_url=False)
-        log.error("Skipped the unreadable trace %s: %s", entry_id, problems)
+        log.error("Skipped the unreadable entry %s: %s", entry_id, problems)
         return None
 
 

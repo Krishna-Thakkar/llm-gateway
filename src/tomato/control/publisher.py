@@ -24,7 +24,7 @@ from tomato.shared.config import (
 )
 from tomato.shared.ids import hash_key, new_api_key
 from tomato.shared.prompts import PromptConfig, prompt_key
-from tomato.shared.tables import ApiKeyRow, ModelRow, PromptRow, TeamRow
+from tomato.shared.tables import ApiKeyRow, ModelRow, PromptRow, RouteRow, TeamRow
 
 log = logging.getLogger(__name__)
 
@@ -128,10 +128,7 @@ class Publisher:
 
 def to_team_config(team: TeamRow) -> TeamConfig:
     """The part of a team that the gateway needs."""
-    routes = [
-        Route.model_validate({"name": row.name, "policy": row.policy, "candidates": row.candidates})
-        for row in team.routes
-    ]
+    routes = [to_route(row) for row in team.routes]
     return TeamConfig(
         id=str(team.id),
         name=team.name,
@@ -143,6 +140,16 @@ def to_team_config(team: TeamRow) -> TeamConfig:
         cache_ttl_seconds=team.cache_ttl_seconds,
         default_route=team.default_route,
         routes={route.name: route for route in routes},
+    )
+
+
+def to_route(row: RouteRow) -> Route:
+    """A route in the form that the gateway reads."""
+    return Route(
+        name=row.name,
+        policy=row.policy,
+        candidates=row.candidates,
+        ab=row.ab_config,
     )
 
 

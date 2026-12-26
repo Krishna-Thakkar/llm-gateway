@@ -23,6 +23,7 @@ from tomato.gateway.prompts import fill_in_prompt
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
+from tomato.gateway.routing.ab import apply_variant, choose_variant
 from tomato.gateway.routing.executor import Answer, Attempt, Call, Executor
 from tomato.gateway.routing.policy import candidates, expected_usage, route_for
 from tomato.gateway.stream import STREAM_INTERRUPTED, ProviderStream, replay, send_stream
@@ -65,6 +66,7 @@ class ChatCompletions:
         try:
             body = await read_body(request, self._settings.max_body_bytes)
             chat = parse_request(body)
+            self._choose_route(request, chat, record)
             await fill_in_prompt(chat, request.app.state.config)
             if prompt := chat.get("prompt"):
                 record.prompt_name, record.prompt_version = prompt["name"], prompt["version"]
@@ -86,16 +88,26 @@ class ChatCompletions:
         finally:
             self._finish(request.app.state, record)
 
+    def _choose_route(self, request: Request, chat: dict[str, Any], record: RequestRecord) -> None:
+        """Find the route, and the side of its A/B test. Without a session every request is new."""
+        team = record.key.team
+        record.requested_model = record.redactor.text(chat["model"])
+        record.route = route_for(chat, team)
+        catalog = request.app.state.config.catalog
+        conversation = record.session_id or record.trace_id
+        if variant := choose_variant(chat, record.route, catalog, team.id, conversation):
+            apply_variant(chat, variant)
+            record.variant = variant.name
+            request.state.headers["x-tomato-variant"] = variant.name
+
     async def _answer(
         self, request: Request, chat: dict[str, Any], record: RequestRecord, send: Send
     ) -> None:
         """Choose the models, stay within the limits, and answer."""
         state = request.app.state
         catalog = state.config.catalog
-        record.requested_model = record.redactor.text(chat["model"])
         record.input = summary(chat["messages"][-1])
         record.stream = bool(chat.get("stream"))
-        record.route = route_for(chat, record.key.team)
         validator = create_validator(chat)
         expected = expected_usage(chat)
         models = candidates(chat, expected, record.route, catalog, state.latencies, record.day)
