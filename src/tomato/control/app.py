@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tomato.control import login, metrics, playground, teams, test_hooks, traces
+from tomato.control import login, metrics, playground, prompts, teams, test_hooks, traces
 from tomato.control.catalog import add_missing_models
 from tomato.control.publisher import Publisher
 from tomato.shared.config import PLATFORM_TEAM
@@ -88,7 +88,7 @@ def create_app() -> FastAPI:
         """Liveness check."""
         return {"status": "ok"}
 
-    for page in (login, teams, traces, metrics, playground):
+    for page in (login, teams, prompts, traces, metrics, playground):
         app.include_router(page.router)
     if get_settings().enable_test_hooks:
         app.include_router(test_hooks.router)

@@ -51,6 +51,9 @@ class Trace(BaseModel):
     key_id: str
     session_id: Label | None = None
     requested_model: Label | None = None
+    # The prompt from the registry, if the request named one.
+    prompt_name: str | None = None
+    prompt_version: int | None = None
     # The last message of the request, and the answer.
     input: Text | None = None
     output: Text | None = None

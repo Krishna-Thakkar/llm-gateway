@@ -19,6 +19,7 @@ from tomato.gateway.config_store import ConfigStore
 from tomato.gateway.guardrails.json_schema import create_validator, find_problems, repair_request
 from tomato.gateway.limits.limits import NO_RETRY
 from tomato.gateway.messages import last_question, summary, text_of
+from tomato.gateway.prompts import fill_in_prompt
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
@@ -64,6 +65,10 @@ class ChatCompletions:
         try:
             body = await read_body(request, self._settings.max_body_bytes)
             chat = parse_request(body)
+            await fill_in_prompt(chat, request.app.state.config)
+            if prompt := chat.get("prompt"):
+                record.prompt_name, record.prompt_version = prompt["name"], prompt["version"]
+                request.state.headers["x-tomato-prompt"] = f"{prompt['name']}/{prompt['version']}"
             if len(body) > self._settings.redact_inline_bytes:
                 await asyncio.to_thread(record.redactor.request, chat)
             else:

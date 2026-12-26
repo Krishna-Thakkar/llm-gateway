@@ -9,6 +9,7 @@ from sqlalchemy import (
     BigInteger,
     ForeignKey,
     Index,
+    Integer,
     MetaData,
     Numeric,
     Text,
@@ -137,6 +138,100 @@ class ModelPriceRow(Base):
     output: Mapped[Decimal] = mapped_column(Numeric(12, 6))
 
 
+class PromptRow(Base):
+    """A prompt. The production version is the one that callers get by default."""
+
+    __tablename__ = "prompts"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(unique=True)
+    production_version: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    versions: Mapped[list["PromptVersionRow"]] = relationship(
+        lazy="selectin", order_by="PromptVersionRow.version"
+    )
+
+
+class PromptVersionRow(Base):
+    """One version of a prompt. It is never changed after it was saved."""
+
+    __tablename__ = "prompt_versions"
+
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    messages: Mapped[list[dict[str, Any]]]
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DatasetRow(Base):
+    """Questions with their expected answers. It never changes, so old runs stay comparable."""
+
+    __tablename__ = "datasets"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(unique=True)
+    # How an answer is compared with the expected one.
+    scorer: Mapped[str]
+    # For the scorer that compares one field of a JSON answer.
+    json_field: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    items: Mapped[list["DatasetItemRow"]] = relationship(
+        lazy="selectin", order_by="DatasetItemRow.position"
+    )
+
+
+class DatasetItemRow(Base):
+    """One question: the variables for the prompt, and the expected answer."""
+
+    __tablename__ = "dataset_items"
+
+    dataset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("datasets.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    variables: Mapped[dict[str, Any]]
+    expected: Mapped[str]
+
+
+class EvalRunRow(Base):
+    """A comparison of prompt versions on models. The job worker looks for unfinished ones."""
+
+    __tablename__ = "eval_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"))
+    dataset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("datasets.id"))
+    versions: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    models: Mapped[list[str]]
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+    finished_at: Mapped[datetime | None]
+
+    prompt: Mapped[PromptRow] = relationship(lazy="selectin")
+    dataset: Mapped[DatasetRow] = relationship(lazy="selectin")
+
+
+class EvalResultRow(Base):
+    """One answer in a run. The key allows each only once, so a restart cannot repeat it.
+
+    Time and cost are in the trace, so that a report shows what the request really took.
+    """
+
+    __tablename__ = "eval_results"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("eval_runs.id"), primary_key=True)
+    item: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(primary_key=True)
+    correct: Mapped[bool]
+    output: Mapped[str]
+    # Why there is no answer, or what the judge said about it.
+    note: Mapped[str | None]
+    failed: Mapped[bool]
+    trace_id: Mapped[str | None]
+
+
 class TraceRow(Base):
     """A finished request. The columns are explained in `shared/trace.py`.
 
@@ -152,6 +247,8 @@ class TraceRow(Base):
     key_id: Mapped[str]
     session_id: Mapped[str | None]
     requested_model: Mapped[str | None]
+    prompt_name: Mapped[str | None]
+    prompt_version: Mapped[int | None]
     input: Mapped[str | None]
     output: Mapped[str | None]
     redacted: Mapped[list[str]]

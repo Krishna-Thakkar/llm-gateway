@@ -49,10 +49,11 @@ async def current_user(request: Request) -> User:
     raise ApiError(401, "Log in first", "not_logged_in")
 
 
-async def admin_only(user: Annotated[User, Depends(current_user)]) -> None:
+async def admin_only(user: Annotated[User, Depends(current_user)]) -> User:
     """Refuse viewers. The UI hides its buttons from them, but only this protects the data."""
     if user.role != "admin":
         raise ApiError(403, "Only an admin can change this", "admin_only")
+    return user
 
 
 @router.post("/login")

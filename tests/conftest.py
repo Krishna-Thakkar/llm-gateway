@@ -139,6 +139,30 @@ def control_url(stores: redis.Redis, start_service: StartService) -> str:
     return start_service("control", env)
 
 
+def log_in(url: str, login: tuple[str, str]) -> httpx2.Client:
+    """A browser that is logged in."""
+    browser = httpx2.Client(base_url=url)
+    response = browser.post("/api/login", json={"email": login[0], "password": login[1]})
+    assert response.status_code == 200, response.text
+    return browser
+
+
+@pytest.fixture
+def admin(control_url: str) -> Iterator[httpx2.Client]:
+    """Someone who can edit."""
+    browser = log_in(control_url, ADMIN)
+    yield browser
+    browser.close()
+
+
+@pytest.fixture
+def viewer(control_url: str) -> Iterator[httpx2.Client]:
+    """Someone who can only read."""
+    browser = log_in(control_url, VIEWER)
+    yield browser
+    browser.close()
+
+
 @pytest.fixture
 def closed_breakers(stores: redis.Redis) -> None:
     """Forget failures from earlier tests, and wait until the gateway has noticed."""

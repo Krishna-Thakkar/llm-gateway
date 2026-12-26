@@ -9,23 +9,24 @@ from redis.exceptions import RedisError
 
 from tomato.shared.config import CATALOG_KEY, CHANGED_CHANNEL, Catalog, KeyConfig, api_key_key
 from tomato.shared.ids import hash_key
+from tomato.shared.prompts import PromptConfig, prompt_key
 
 log = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
 class Entry:
-    """A parsed key and the bytes it came from. Unchanged bytes are not parsed again."""
+    """A parsed key or prompt and the bytes it came from. Unchanged bytes are not parsed again."""
 
     raw: bytes
-    config: KeyConfig
+    config: KeyConfig | PromptConfig
 
 
 class ConfigStore:
-    """Keeps the catalog and every key seen so far in memory."""
+    """Keeps the catalog and every key and prompt seen so far in memory."""
 
     def __init__(self, redis: Redis, refresh_seconds: float) -> None:
-        """Start empty. The first refresh loads the catalog, and keys load when they are used."""
+        """Start empty. The first refresh loads the catalog, and the rest loads when it is used."""
         self._redis = redis
         self._refresh_seconds = refresh_seconds
         self._raw_catalog = b""
@@ -34,13 +35,22 @@ class ConfigStore:
 
     async def find_key(self, key: str) -> KeyConfig | None:
         """Return a key's config, or None if there is no such key. Only a new key asks Redis."""
-        name = api_key_key(hash_key(key))
+        return await self._find(api_key_key(hash_key(key)), KeyConfig)
+
+    async def find_prompt(self, name: str) -> PromptConfig | None:
+        """Return a prompt, or None if there is none with this name."""
+        return await self._find(prompt_key(name), PromptConfig)
+
+    async def _find[Config: (KeyConfig, PromptConfig)](
+        self, name: str, kind: type[Config]
+    ) -> Config | None:
+        """Look in memory first, and then in Redis."""
         if entry := self._entries.get(name):
             return entry.config
         raw = await self._redis.get(name)
         if raw is None:
             return None
-        entry = self._entries[name] = Entry(raw, KeyConfig.model_validate_json(raw))
+        entry = self._entries[name] = Entry(raw, kind.model_validate_json(raw))
         return entry.config
 
     async def refresh(self) -> None:
@@ -57,7 +67,8 @@ class ConfigStore:
             if raw is None:
                 del self._entries[name]
             elif raw != self._entries[name].raw:
-                self._entries[name] = Entry(raw, KeyConfig.model_validate_json(raw))
+                kind = type(self._entries[name].config)
+                self._entries[name] = Entry(raw, kind.model_validate_json(raw))
 
     async def run(self) -> None:
         """Refresh after every change message, and at regular times in case one was lost."""

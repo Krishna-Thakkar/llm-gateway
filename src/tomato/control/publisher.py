@@ -20,7 +20,8 @@ from tomato.shared.config import (
     api_key_key,
 )
 from tomato.shared.ids import hash_key, new_api_key
-from tomato.shared.tables import ApiKeyRow, ModelRow, TeamRow
+from tomato.shared.prompts import PromptConfig, prompt_key
+from tomato.shared.tables import ApiKeyRow, ModelRow, PromptRow, TeamRow
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +43,18 @@ class Publisher:
     async def publish_team(self, team: TeamRow) -> None:
         """Write one team's keys. They work from the moment this returns."""
         async with self._lock:
-            await self._write([team])
+            await self._write([team], [])
+
+    async def publish_prompt(self, name: str) -> PromptRow:
+        """Write one prompt as it is in the database now, and return it.
+
+        It is read here and not by the caller, so the older of two changes cannot be written last.
+        """
+        async with self._lock:
+            async with self._sessions() as session:
+                prompt = await session.scalar(select(PromptRow).where(PromptRow.name == name))
+            await self._write([], [prompt])
+        return prompt
 
     async def publish_temporary_key(
         self, team: TeamRow, key_id: str, rpm: int, seconds: int
@@ -54,15 +66,16 @@ class Publisher:
         return key
 
     async def publish_all(self) -> None:
-        """Write the catalog and every team."""
+        """Write the catalog, every team and every prompt."""
         async with self._lock:
             async with self._sessions() as session:
                 teams = list(await session.scalars(select(TeamRow)))
+                prompts = list(await session.scalars(select(PromptRow)))
                 models = await session.scalars(
                     select(ModelRow).where(ModelRow.enabled, ModelRow.provider.in_(self._providers))
                 )
                 catalog = Catalog(models={row.name: to_model(row) for row in models})
-            await self._write(teams, catalog)
+            await self._write(teams, prompts, catalog)
 
     async def run(self, interval_seconds: float) -> None:
         """Publish everything again and again, so that a Redis that lost its data is refilled."""
@@ -73,8 +86,10 @@ class Publisher:
                 log.exception("Could not publish the config. Trying again soon")
             await asyncio.sleep(interval_seconds)
 
-    async def _write(self, teams: list[TeamRow], catalog: Catalog | None = None) -> None:
-        """Write teams, then the catalog, then tell the gateways.
+    async def _write(
+        self, teams: list[TeamRow], prompts: list[PromptRow], catalog: Catalog | None = None
+    ) -> None:
+        """Write teams and prompts, then the catalog, then tell the gateways.
 
         All of it is one transaction. A gateway that finds no catalog therefore knows that Redis was
         emptied, and not that every key was revoked.
@@ -88,6 +103,9 @@ class Publisher:
                         pipeline.delete(name)
                     else:
                         pipeline.set(name, to_key_config(key, config).model_dump_json())
+            for prompt in prompts:
+                config = to_prompt_config(prompt)
+                pipeline.set(prompt_key(prompt.name), config.model_dump_json())
             if catalog:
                 pipeline.set(CATALOG_KEY, catalog.model_dump_json())
             pipeline.publish(CHANGED_CHANNEL, "")
@@ -112,6 +130,12 @@ def to_team_config(team: TeamRow) -> TeamConfig:
         default_route=team.default_route,
         routes={route.name: route for route in routes},
     )
+
+
+def to_prompt_config(prompt: PromptRow) -> PromptConfig:
+    """A prompt with all its versions."""
+    versions = {row.version: row.messages for row in prompt.versions}
+    return PromptConfig(name=prompt.name, production=prompt.production_version, versions=versions)
 
 
 def to_key_config(key: ApiKeyRow, team: TeamConfig) -> KeyConfig:

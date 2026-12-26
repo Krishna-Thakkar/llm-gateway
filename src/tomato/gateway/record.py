@@ -33,6 +33,9 @@ class RequestRecord:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     redactor: Redactor = field(default_factory=Redactor)
     requested_model: str | None = None
+    # The prompt from the registry, if one was named.
+    prompt_name: str | None = None
+    prompt_version: int | None = None
     # The last message of the request.
     input: str | None = None
     # The answer, or the part of it that arrived.
@@ -129,6 +132,8 @@ class RequestRecord:
             key_id=self.key.id,
             session_id=self.session_id and self.redactor.text(self.session_id),
             requested_model=self.requested_model,
+            prompt_name=self.prompt_name,
+            prompt_version=self.prompt_version,
             input=self.input,
             output=self.answer and self.redactor.text(summary(self.answer)),
             route=self.route.name if self.route else None,

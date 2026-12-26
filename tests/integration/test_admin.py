@@ -2,14 +2,14 @@
 
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
 import pytest
 import redis
-from conftest import ADMIN, VIEWER
+from conftest import ADMIN, log_in
 from helpers import user
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -26,30 +26,6 @@ TEAM = {
     "blocked_topics": [],
     "default_route": "cheapest",
 }
-
-
-def log_in(url: str, login: tuple[str, str]) -> httpx2.Client:
-    """A browser that is logged in."""
-    browser = httpx2.Client(base_url=url)
-    response = browser.post("/api/login", json={"email": login[0], "password": login[1]})
-    assert response.status_code == 200, response.text
-    return browser
-
-
-@pytest.fixture
-def admin(control_url: str) -> Iterator[httpx2.Client]:
-    """Someone who can edit."""
-    browser = log_in(control_url, ADMIN)
-    yield browser
-    browser.close()
-
-
-@pytest.fixture
-def viewer(control_url: str) -> Iterator[httpx2.Client]:
-    """Someone who can only read."""
-    browser = log_in(control_url, VIEWER)
-    yield browser
-    browser.close()
 
 
 @pytest.fixture

@@ -113,11 +113,21 @@ class StreamOptions(Part):
     include_usage: bool | None = None
 
 
+class PromptUse(Part):
+    """A prompt from the registry, with the values for its variables."""
+
+    name: str
+    version: int | Literal["production"] | None = None
+    variables: dict[str, str | int | float] | None = None
+
+
 class ChatRequest(Part):
     """The fields the gateway understands. Others are accepted and ignored."""
 
     model: str = "auto"
-    messages: list[Message] = Field(min_length=1)
+    # Can be left out if a prompt is named. Otherwise they follow the messages of the prompt.
+    messages: list[Message] | None = None
+    prompt: PromptUse | None = None
     stream: bool | None = None
     stream_options: StreamOptions | None = None
     max_tokens: int | None = Field(None, ge=1)
@@ -173,6 +183,9 @@ def parse_request(body: bytes) -> dict[str, Any]:
         message = f"{field}: {reason}" if field else reason
         raise ApiError(400, message, "invalid_value", field or None) from None
     request = {name: value for name, value in raw.items() if value is not None}
+    if not request.get("messages") and not request.get("prompt"):
+        message = "messages: Send at least one message, or name a prompt"
+        raise ApiError(400, message, "invalid_value", "messages")
     request.setdefault("model", "auto")
     if not request.get("tools"):
         # Providers refuse an empty list, and settings for tools that are not there.
