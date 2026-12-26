@@ -14,7 +14,7 @@ flowchart LR
     gateway --> providers[OpenAI, Anthropic,<br/>Gemini, Groq]
     gateway -->|traces| redis
     redis --> worker[Trace worker] --> postgres
-    postgres <--> jobs[Job worker] -->|evals| gateway
+    postgres <--> jobs[Job worker] -->|evals, shadow traffic| gateway
     caddy --> agent[Refund agent] -->|/v1| gateway
     agent <--> postgres
     caddy -->|/mcp| mcp[MCP server] -->|/api| control
@@ -95,6 +95,7 @@ Every answer carries these headers:
 | `x-tomato-fallback` | `true` if the first choice did not answer |
 | `x-tomato-cache` | `hit`, `miss`, or `skip` if the cache was not used |
 | `x-tomato-prompt` | Name and version of the registered prompt, if the request named one |
+| `x-tomato-variant` | The variant that the request got, if its route has an A/B test |
 | `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests` | Requests per minute for this key, and how many are left |
 | `x-ratelimit-reset-requests` | When the next place becomes free |
 | `x-tomato-overhead-ms` | Time spent in the gateway before the answer began, without the provider's part |
@@ -108,6 +109,8 @@ To group the requests of one conversation, send the same `X-Tomato-Session-Id` w
 | Overview | Latency, errors, fallbacks, cache hits and spend over an hour, a day or a week, and which circuit breakers are open |
 | Traces | Every request, with filters for result, team and model. A trace shows each attempt on a time axis, the last message and the answer |
 | Teams | Budgets, default route, blocked topics, cache settings, API keys and what a team has used this month |
+| Routes | The order in which models are tried, A/B tests with their results, shadow traffic, and the price and state of every model |
+| Shadow | What another model would have answered, next to what callers got |
 | Prompts | The versions of a prompt, what changed between two of them, and which one callers get |
 | Evals | Datasets, runs, and how each version did on each model |
 | Playground | Send a request, pretend that a provider is down, and see where the request went |
@@ -181,6 +184,22 @@ An eval run answers every question of a dataset with several versions on several
 
 With 20 questions, one answer is 5 percentage points, so small differences mean little. The questions are in [refund_decision.json](scripts/refund_decision.json).
 
+## A/B tests and shadow traffic
+
+Two ways to try another model or prompt version on real requests. Both are settings of a route, on the Routes page.
+
+**An A/B test** gives each conversation one of several variants. The share follows the weights, and a conversation keeps its variant as long as it sends the same `X-Tomato-Session-Id`. An app can say what an answer was worth, and the page of the route compares the scores with latency, errors and cost:
+
+```bash
+curl localhost:8080/v1/feedback \
+  -H "Authorization: Bearer $KEY" \
+  -d '{"trace_id": "<x-tomato-trace-id of the answer>", "score": 1, "comment": "solved it"}'
+```
+
+**Shadow traffic** copies a share of the requests to a second model after the caller has the answer. The caller does not see it, wait for it or pay for it. The Shadow page shows both models next to each other, and the answers that differ most.
+
+`make seed` sets up one of each, for the teams Customer support and Order search.
+
 ## The refund agent
 
 A demo app that uses the gateway like any other app: the OpenAI SDK, its own key, a budget and a prompt from the registry. It answers customers who want their money back, with four tools on a mock orders database.
@@ -230,13 +249,15 @@ make verify URL=https://your-domain
 | OpenAI-compatible chat API with streaming and tool calls | Done | [gateway/](src/tomato/gateway) | [test_openai_sdk.py](tests/contract/test_openai_sdk.py) |
 | Adapters for OpenAI, Anthropic, Gemini and Groq | Done | [providers/](src/tomato/gateway/providers) | [test_providers.py](tests/unit/test_providers.py) |
 | API keys per team, live as soon as they are created | Done | [config_store.py](src/tomato/gateway/config_store.py) | [test_gateway.py](tests/integration/test_gateway.py) |
-| Routing policies: cheapest, fastest, best quality | Done. The models of a route cannot be edited yet | [policy.py](src/tomato/gateway/routing/policy.py) | [test_policy.py](tests/unit/test_policy.py) |
+| Routing policies: cheapest, fastest, best quality | Done | [policy.py](src/tomato/gateway/routing/policy.py), [control/routes.py](src/tomato/control/routes.py) | [test_policy.py](tests/unit/test_policy.py) |
+| A/B tests between models and prompt versions, with feedback | Done | [ab.py](src/tomato/gateway/routing/ab.py), [feedback.py](src/tomato/gateway/feedback.py) | [test_ab.py](tests/integration/test_ab.py), [test_feedback.py](tests/integration/test_feedback.py) |
+| Shadow traffic to a second model | Done | [gateway/shadow.py](src/tomato/gateway/shadow.py), [workers/shadow.py](src/tomato/workers/shadow.py) | [test_shadow.py](tests/integration/test_shadow.py) |
 | Retries and fallback to another provider | Done | [executor.py](src/tomato/gateway/routing/executor.py) | [test_routing.py](tests/integration/test_routing.py) |
 | Circuit breaker per provider and model | Done | [breaker.py](src/tomato/gateway/routing/breaker.py) | [test_breaker.py](tests/integration/test_breaker.py) |
 | Rate limits per key, budgets per team | Done | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
 | A trace of every request | Done. It keeps the last message and the answer after redaction, not the whole conversation | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
-| Admin UI with logins, overview, traces, teams, prompts, evals, playground and refund agent | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
+| Admin UI with logins and the nine pages listed above | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
 | Redaction of phone numbers, email, Aadhaar and PAN, also with digits in Devanagari | Done | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Redaction of spelled-out numbers, names and addresses in Hindi, Hinglish and English | Partial. Names and addresses are found only after phrases such as "mera naam" and "my address is". Pairs such as "ninety eight" are not read as digits | [words.py](src/tomato/gateway/guardrails/words.py) | [test_pii_words.py](tests/unit/test_pii_words.py) |
 | Blocked topics per team | Done | [topics.py](src/tomato/gateway/guardrails/topics.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |

@@ -55,7 +55,7 @@ flowchart LR
 | **gateway** | Serves `/v1/*`. Auth, limits, guardrails, cache, routing, streaming | Redis, providers | Stateless, so another replica takes over |
 | **control** | Serves `/api/*`. Teams, keys, budgets, routes, prompts, datasets, trace queries, login | Postgres, Redis | No config edits, but traffic keeps flowing |
 | **trace-worker** | Moves traces from the Redis stream to Postgres in batches | Redis, Postgres | Traces wait in the stream and are saved later |
-| **job-worker** | Runs evals in the background | Redis, Postgres, gateway | Runs continue with the answers that are missing |
+| **job-worker** | Runs evals and shadow traffic in the background | Redis, Postgres, gateway | Runs continue with the answers that are missing, and copied requests wait in a stream |
 | **agent** | Refund agent with tools over a mock orders database | gateway, Postgres | Only the demo app is affected |
 | **mcp** | Read-only tools that answer questions about spend and health | control | Only MCP clients are affected |
 | **web** | React admin UI, built to static files | control | Served by Caddy, no Node process at runtime |
@@ -89,14 +89,14 @@ One Python package and one Docker image. Each service is a module with its own e
 ```
 src/tomato/
   shared/        settings, database, redis, money, ids, logging, trace event schema
-  gateway/       app, auth, pipeline, stream, usage
+  gateway/       app, pipeline, stream, usage, prompts, feedback, shadow
     providers/   base, openai_compatible, anthropic, registry
-    routing/     policy, breaker, executor
+    routing/     policy, ab, latency, breaker, executor
     limits/      admission and settlement, each with a Lua script
     guardrails/  pii, topics, json_schema
     cache/       embedder, semantic
-  control/       app, login, teams, keys, routes, prompts, evals, traces, publisher
-  workers/       traces, jobs
+  control/       app, login, teams, routes, prompts, evals, traces, metrics, reports, publisher
+  workers/       traces, jobs, shadow, scorers
   agent/         loop, tools, orders
   mcp_server/    app, tools
   mockllm/       app
@@ -119,9 +119,9 @@ A module is split only when it gets hard to read, not in advance.
 |---|---|---|---|
 | 1 | Start the clock, assign a trace ID | memory | 0 |
 | 2 | Check the API key hash against the config copy | memory, Redis on a miss | 0 |
-| 3 | Validate the body, fill in the registered prompt if one is named | memory | 0 |
+| 3 | Validate the body, find the route and the variant of its A/B test, fill in the registered prompt if one is named | memory | 0 |
 | 4 | Redact PII in every message | CPU | 0 |
-| 5 | Build an ordered list of candidate models from the route policy | memory | 0 |
+| 5 | Build an ordered list of candidate models from the policy of the route | memory | 0 |
 | 6 | Admission: rate limit, token budget, ₹ budget, reserve the estimated cost of the first candidate | one Lua script | 1 |
 | 7 | Check blocked topics, only for teams that have them | memory, small model if needed | 0 |
 | 8 | Embed the last user message | CPU | 0 |
@@ -148,7 +148,7 @@ Each feature lists behaviour, then the checks that prove it works.
 - `POST /v1/chat/completions` accepts the OpenAI request format, including `stream`, `tools`, `tool_choice`, `response_format` and `stream_options`.
 - `GET /v1/models` lists the models and routes a key can use.
 - `GET /v1/usage` returns a team's tokens, ₹ spent and budget left for the current month.
-- `POST /v1/feedback` attaches a score to a trace ID, for A/B metrics.
+- `POST /v1/feedback` attaches a score from 0 to 1 and an optional comment to a trace ID, for A/B metrics. It counts against the rate limit of the key and costs nothing. A second score from the same team replaces the first. Personal data in the comment is redacted.
 - `X-Tomato-Session-Id` groups the requests of one conversation. It can be any text of up to 200 characters.
 - Keys are sent as `Authorization: Bearer <key>`. Only a SHA-256 hash is stored, and the key is shown once.
 - Errors use the OpenAI shape: `{"error": {"message", "type", "code", "param"}}`.
@@ -177,7 +177,7 @@ Each feature lists behaviour, then the checks that prove it works.
 | Anthropic splits usage between the first and last stream events | Combine input tokens from the first with output tokens from the last |
 | Not every model supports tools, `stop`, JSON mode or JSON schema | The model catalog has capability flags, and routing skips models that cannot serve the request |
 
-**Response headers:** `x-tomato-trace-id`, `x-tomato-provider`, `x-tomato-model`, `x-tomato-cache` (`hit`, `miss`, `bypass`), `x-tomato-fallback`, `x-tomato-overhead-ms`, and the `x-ratelimit-*` set.
+**Response headers:** `x-tomato-trace-id`, `x-tomato-provider`, `x-tomato-model`, `x-tomato-cache` (`hit`, `miss`, `skip`), `x-tomato-fallback`, `x-tomato-prompt`, `x-tomato-variant`, `x-tomato-overhead-ms`, and the `x-ratelimit-*` set.
 
 **Checks**
 - The official `openai` Python SDK works against the gateway for plain, streaming, tool-call and streaming tool-call requests on every provider.
@@ -455,17 +455,28 @@ A support agent that settles refund requests against a mock orders database. It 
 ### 4.9 Shadow traffic
 
 - A route can send a percentage of its traffic to a candidate model.
-- After the caller has its response, the gateway queues the redacted request. The job worker calls the candidate and stores the pair.
-- The caller's latency, errors and budget are never affected. Tool calls are compared but never run.
+- After the caller has its response, the gateway queues the redacted request and the redacted answer. The job worker sends the request to the candidate through the gateway, without cache and fallback, and stores how alike the two answers are.
+- Only fresh answers of a model that the route chose are copied. Cache hits, errors, requests for a named model and requests above 16,000 input tokens are not.
+- The caller's latency, errors and budget are never affected. A team called Shadow pays, with a budget of its own. Tool calls are compared but never run.
 - The report compares latency, cost, error rate and answer similarity, and lists the pairs that differ most.
+- Copies wait in a Redis stream with a maximum length. If the worker is too slow, the oldest are lost.
 
-**Checks:** a failing or slow candidate has no effect on the primary route's latency or errors.
+**Checks**
+- A failing or slow candidate has no effect on the latency or the errors of the route.
+- The team's budget is charged for its own request only.
+- A restarted worker finishes the copies that it had begun.
 
 ### 4.10 A/B routing
 
-- A route can split traffic between variants by weight. A variant is a model, a prompt version or both.
-- Assignment hashes the session ID, so a conversation stays on one variant.
-- The UI compares requests, latency, cost, error rate and average feedback score for each variant, live.
+- A route can split traffic between two to five variants by weight. A variant is a model, a version of one prompt or both.
+- Assignment hashes the session ID, so a conversation stays on one variant. Without a session ID every request is assigned on its own.
+- A caller who names a model, or a version of the tested prompt, gets it and is not part of the test.
+- If the model of a variant fails, the fallback of the route applies. The report counts these answers.
+- The UI compares requests, latency, cost, error rate and average feedback score for each variant, live. Changing the test starts a new report.
+
+**Checks**
+- The split follows the weights, and a conversation never changes its variant.
+- The score of an answer appears in its trace and in the report.
 
 ### 4.11 MCP server
 
@@ -539,9 +550,9 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `prompt_versions` | prompt_id, version, messages, created_by |
 | `datasets`, `dataset_items` | name, scorer; position, variables, expected |
 | `eval_runs`, `eval_results` | prompt_id, dataset_id, versions, models, finished_at; item, version, model, output, correct, failed, trace_id |
-| `traces` | columns from section 4.7, attempts as JSON. No foreign key to the team, so a trace is never refused |
-| `shadow_results` | trace_id, candidate model, output, latency, cost, similarity |
-| `feedback` | trace_id, score, comment |
+| `traces` | columns from section 4.7 and the A/B variant, attempts as JSON. No foreign key to the team, so a trace is never refused |
+| `shadow_results` | trace_id as the key, team_id, route, candidate model, candidate_trace_id, error, similarity. Answers, times and costs are in the two traces |
+| `feedback` | team_id and trace_id as the key, score, comment |
 | `shop.conversations`, `shop.orders`, `shop.refunds` | messages, escalation; conversation_id, items, amount_micro_inr, delivered_at; order_id as the key, amount_micro_inr, issue. Data of the refund agent, in a schema of its own |
 
 `traces` is indexed on `created_at` and on `(team_id, created_at)`. Old rows are not deleted yet.
@@ -560,7 +571,8 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `cache:{team}:{scope}:until` | sorted set | When each cached answer ends |
 | `breakers` | hash with one field per scope and model | Breaker counts and state. Each field has its own expiry |
 | `breaker-probe:{scope}:{model}` | string | Exists while a probe is running |
-| `stream:traces` | stream | Work for the trace worker |
+| `stream:traces` | stream | Traces and feedback on their way to Postgres |
+| `stream:shadow` | stream | Copied requests for the job worker |
 | `traces:dropped` | number | Traces lost because a gateway's queue was full |
 | `session:{hash}` | string | A login, for 24 hours |
 | `logins:{ip}` | number | Login attempts from an address, for 15 minutes |
@@ -627,7 +639,7 @@ These are predictions. The step-up load test confirms or corrects them, and the 
 
 ## 10. Deployment
 
-- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer.
+- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer. The job worker needs as much once a route has shadow traffic.
 - Caddy gets certificates automatically and does not buffer streams.
 - `deploy/deploy.sh` pulls, builds, runs migrations and restarts. Containers have health checks, restart on failure and rotate their logs.
 - `scripts/seed.py` creates demo teams, prompts, datasets and orders, then sends real requests through the gateway. Dashboard data is never inserted by hand.

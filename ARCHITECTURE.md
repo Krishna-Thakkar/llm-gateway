@@ -59,6 +59,7 @@ Three rules shape the rest:
 | Semantic cache | Redis vector index | Same round trip as other hot state, with expiry built in |
 | Circuit breakers | Redis, copied to gateway memory every second | Workers agree on what is down, and reading it is free |
 | Traces | Postgres, by way of a Redis stream | Needed for reports, not for serving requests |
+| Copied requests for shadow traffic | A Redis stream, until the job worker is done | The gateway hands them over without waiting |
 | Datasets, eval runs and their results | Postgres | An unfinished run is the job, so there is no queue that could disagree with it |
 | Requests in flight | Gateway memory | Lost if the worker dies, and nothing else depends on it |
 
@@ -75,7 +76,7 @@ sequenceDiagram
     participant W as Trace worker
 
     C->>G: POST /v1/chat/completions
-    Note over G: check key, validate, fill prompt,<br/>redact PII, order the candidates
+    Note over G: check key, validate, choose route and variant,<br/>fill prompt, redact PII, order the candidates
     G->>R: trip 1: rate limit, budget, reserve
     R-->>G: admitted
     Note over G: blocked topics, embed the last message
@@ -87,7 +88,7 @@ sequenceDiagram
     P-->>G: more tokens
     G-->>C: more tokens, then the last byte
     Note over C,G: the caller is done here
-    G->>R: real cost, cache entry, breaker result, trace
+    G->>R: real cost, cache entry, breaker result, trace, shadow copy
     R->>W: trace
 ```
 
@@ -253,7 +254,42 @@ FastAPI over Postgres. It serves the admin UI, and it is the only service that c
 
 **Scoring** belongs to the dataset, so two runs on it can be compared. Three scorers are plain code. The fourth asks a model whether two answers mean the same. Its cost is charged to the evals team and is not part of the cost of a version.
 
-## 11. Traces
+## 11. A/B tests and shadow traffic
+
+Both answer the question whether another model or prompt would do better. An A/B test shows it to some callers and measures what they think. Shadow traffic shows it to nobody and compares the answers.
+
+**An A/B test rewrites the request.** The gateway hashes team, route and session ID, and the result picks a variant by weight. Then it writes the model or the prompt version of the variant into the request, as if the caller had asked for it. Everything after that follows without knowing about tests: the cache keeps the variants apart because its scope covers the whole request, and the fallback order starts with the model of the variant.
+
+- **Nothing is stored.** Every worker computes the same variant for a conversation. The price is that a change of the weights can move a conversation that is running.
+- **Callers can opt out.** A request that names a model, or a version of the tested prompt, gets exactly that.
+- **A changed test starts a new report.** The time of the change is part of the test, and the report counts only newer traces, so it never mixes two tests.
+
+**Feedback takes the way of the traces.** `POST /v1/feedback` checks the key and puts the score in the same stream. It can overtake its trace, so there is no foreign key between them. The team is part of the primary key, so nobody can change a score of another team.
+
+**Shadow traffic starts after the last byte.**
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant G as Gateway
+    participant R as Redis stream
+    participant J as Job worker
+    participant P as Postgres
+    C->>G: request
+    G-->>C: answer of the route
+    G->>R: redacted request and answer
+    R->>J: up to 4 copies at a time
+    J->>G: the same request, for the candidate
+    G-->>J: answer of the candidate
+    J->>P: similarity, and the IDs of both traces
+```
+
+- **The caller cannot notice it.** The copy is made when the answer is complete, and a slow or failing candidate only keeps the job worker busy.
+- **The copy is an ordinary request** with the key of a team called Shadow. So it has a trace, limits and a budget like any other, and the report reads time and cost from the two traces. The cache and fallback are off, because they would credit another model.
+- **A failure of the candidate is a result.** A failure of the platform, such as a used-up budget of the Shadow team, is not, and leaves no row.
+- **Similarity is the cosine of two embeddings**, from the same model that the cache uses. It finds answers that talk about something else. It cannot tell which of two answers is right, so the report lists the most different pairs for a person to read. Tool calls count as alike only if names and arguments are equal.
+
+## 12. Traces
 
 ```
 gateway → queue in memory → Redis stream → trace worker → Postgres
@@ -275,7 +311,7 @@ Each arrow protects the step before it:
 
 Budgets do not depend on traces. They are settled separately, so a dropped trace never changes what a team has spent.
 
-## 12. Agent and MCP server
+## 13. Agent and MCP server
 
 **The refund agent** is an ordinary client. It uses the OpenAI SDK, has its own team, key, budget and prompt, and reaches models only through the gateway. Its code knows nothing about providers, retries or prices.
 
@@ -310,7 +346,7 @@ sequenceDiagram
 - **Answers are made for a model.** Amounts are rupees in text, because a model misreads micro-rupees. Times are on Indian clocks, because "yesterday" is a day in India. An unknown prompt name gives an error with the names that exist, so the model can ask again.
 - **Text that callers wrote is left out**, and so are the names of the people who edited a prompt.
 
-## 13. Data model
+## 14. Data model
 
 ```mermaid
 erDiagram
@@ -324,8 +360,8 @@ erDiagram
     datasets ||--o{ eval_runs : "used by"
     eval_runs ||--o{ eval_results : has
     traces |o--o| eval_results : "time and cost of"
-    traces ||--o{ feedback : receives
-    traces ||--o| shadow_results : "compared in"
+    traces |o--o| feedback : receives
+    traces |o--o| shadow_results : "compared in"
 
     teams {
         uuid id PK
@@ -424,7 +460,23 @@ erDiagram
         text cache_result
         text prompt_name
         int prompt_version
+        text variant
         text session_id
+    }
+    feedback {
+        uuid team_id PK
+        text trace_id PK
+        float score
+        text comment
+    }
+    shadow_results {
+        text trace_id PK
+        uuid team_id
+        text route
+        text model
+        text candidate_trace_id
+        text error
+        float similarity
     }
     eval_results {
         uuid run_id PK
@@ -454,7 +506,7 @@ The refund agent has its tables `conversations`, `orders` and `refunds` in the s
 | `cache:{team}:{scope}`, `cache:{team}:{scope}:until` | vector set, sorted set of end times | With the last answer in it |
 | `breakers` | hash with one field per scope and model | Each field after a quiet period |
 | `breaker-probe:{scope}:{model}` | string | After 30 seconds |
-| `stream:traces` | stream | Capped by length |
+| `stream:traces`, `stream:shadow` | stream | Capped by length |
 | `traces:dropped` | number of lost traces | Never |
 | `session:{hash}` | ID of a user | After 24 hours |
 | `logins:{ip}` | number of login attempts | After 15 minutes |
@@ -463,7 +515,7 @@ The `{team}` part is a hash tag. It keeps the keys used by one Lua script on the
 
 Redis writes an append-only file every second, so a restart loses at most about a second of spend. It may evict only keys that expire, so budgets are never evicted.
 
-## 14. When something fails
+## 15. When something fails
 
 | Failure | What callers see | What repairs it |
 |---|---|---|
@@ -475,12 +527,12 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | The control plane is down | Nothing for API callers. The admin UI does not load data | Restart |
 | The trace worker is down | Late traces | It continues with what is left in the stream |
 | The refund agent is down | Only its page stops working | Refunds that were paid are in the database |
-| The job worker is down | Eval runs stand still | It continues with the answers that are missing |
+| The job worker is down | Nothing for API callers. Eval runs and shadow traffic stand still | It continues with the answers and copies that are missing |
 | Too much traffic | Some requests get an immediate `503` | More workers or servers |
 | The caller disconnects | Nothing | The upstream call is cancelled, and usage is estimated and marked as such |
 | The server dies | Everything is down | Restart the server. This is the main weakness of the design |
 
-## 15. Trade-offs
+## 16. Trade-offs
 
 | Decision | Gain | Cost |
 |---|---|---|
@@ -494,10 +546,11 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | Redaction by pattern | Fast and predictable | Redacts some numbers that are not personal data |
 | Strict meaning rules in the cache | No wrong answer in the labelled pairs | About a quarter of real paraphrases still go to a provider |
 | Schema answers are not streamed live | The caller never sees invalid JSON | A slower first token for those requests |
+| A variant is computed from the session ID and not stored | No state and no extra round trip | A change of the weights can move a running conversation |
 | Eval traffic goes through the live gateway | It measures what callers get | It shares the providers' rate limits and the breakers with them |
 | One lock for every config change | Redis never goes back to an old state | Changes wait for each other |
 
-## 16. Scaling up
+## 17. Scaling up
 
 The order in which limits are expected to appear is in section 9 of the spec. Those are predictions until the load tests confirm or correct them.
 
