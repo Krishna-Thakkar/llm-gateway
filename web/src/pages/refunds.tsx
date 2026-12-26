@@ -257,7 +257,7 @@ function ModelCall({ step }: { step: ModelStep }) {
         </span>
         <span className="text-sm text-muted tabular-nums">
           {ms(step.ms)}
-          {step.fallback && ", after another model failed"}
+          {step.fallback && ", not the first choice"}
         </span>
         {step.trace_id && (
           <Link to={`/traces/${step.trace_id}`} className="ml-auto text-sm underline">

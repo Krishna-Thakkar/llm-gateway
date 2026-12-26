@@ -82,7 +82,10 @@ async def test_the_order_shows_the_refund(shop: Shop) -> None:
         ("recent", 450, "changed_mind", "not_refundable"),
         ("recent", 450, "taste", "not_refundable"),
         ("recent", 450, "illness_or_allergy", "needs_a_human"),
-        ("large", 1000.01, "never_arrived", "above_the_limit"),
+        ("large", 1000.01, "missing_items", "above_the_limit"),
+        ("large", 2400, "never_arrived", "above_the_limit"),
+        # Otherwise a refund above the limit could be paid as a smaller one.
+        ("large", 1000, "never_arrived", "not_the_whole_order"),
         ("old", 380, "missing_items", "too_late"),
         ("refunded", 1, "wrong_items", "already_refunded"),
     ],
@@ -148,8 +151,8 @@ async def test_mistakes_of_a_model(shop: Shop, name: str, arguments: str, reason
 async def test_the_policy_says_what_the_code_does(shop: Shop) -> None:
     """The numbers come from the same settings."""
     policy = await shop.desk.use("get_refund_policy", '{"issue": "missing_items"}')
-    assert policy["hours_after_delivery_at_most"] == 24
-    assert policy["most_you_can_refund_inr"] == "1000"
+    assert "Within 24 hours" in policy["rule"]
+    assert "above ₹1000" in policy["limit"]
 
 
 async def test_handing_over(shop: Shop) -> None:

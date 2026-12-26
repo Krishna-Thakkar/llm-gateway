@@ -6,7 +6,7 @@ import { readEvents } from "./chat";
 
 export type Order = {
   id: string;
-  items: { name: string; quantity: number; price_inr: number }[];
+  items: { name: string; quantity: number; price_each_inr: number }[];
   paid_inr: string;
   delivered_at: string;
   refunded_inr: string | null;

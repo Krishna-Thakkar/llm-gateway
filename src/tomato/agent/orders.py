@@ -91,7 +91,7 @@ async def new_conversation(session: AsyncSession) -> ConversationRow:
 def new_order(delivered_at: datetime, *items: tuple[str, int, int]) -> OrderRow:
     """An order with these items, each with its name, number and price in rupees."""
     return OrderRow(
-        items=[{"name": n, "quantity": q, "price_inr": price} for n, q, price in items],
+        items=[{"name": n, "quantity": q, "price_each_inr": price} for n, q, price in items],
         amount_micro_inr=sum(quantity * price for _, quantity, price in items) * MICRO,
         delivered_at=delivered_at,
     )

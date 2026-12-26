@@ -133,11 +133,13 @@ class Desk:
             return {"rule": "Always escalate to a human, whatever the amount and the time."}
         if wanted.issue not in REFUNDED_ISSUES:
             return {"rule": "No refund."}
+        hours, limit = self._window // timedelta(hours=1), to_inr(self._limit)
+        affected = "the whole order" if wanted.issue == "never_arrived" else "the affected items"
         return {
-            "rule": "Refund the items that were affected.",
-            "hours_after_delivery_at_most": self._window // timedelta(hours=1),
-            "most_you_can_refund_inr": to_inr(self._limit),
-            "above_that_amount": "Escalate to a human.",
+            "rule": f"Within {hours} hours of the delivery, refund the price of {affected}. "
+            "After that there is no refund, and no human either.",
+            "limit": f"If that price is above ₹{limit}, never offer or refund a part of it. "
+            "Escalate to a human at once, without asking the customer.",
         }
 
     async def _issue_refund(self, wanted: IssueRefund) -> Result:
@@ -154,9 +156,11 @@ class Desk:
             if order.refund:
                 return already_refunded()
             if datetime.now(UTC) - order.delivered_at > self._window:
-                return refusal("too_late", "The time for a refund is over")
+                return refusal("too_late", "The time for a refund is over, so there is none")
             if amount > order.amount_micro_inr:
                 return refusal("more_than_paid", "The customer did not pay that much")
+            if wanted.issue == "never_arrived" and amount < order.amount_micro_inr:
+                return refusal("not_the_whole_order", "If nothing arrived, everything is refunded")
             if amount > self._limit:
                 return refusal("above_the_limit", "Only a human may refund this much. Escalate it")
             values = {"order_id": order.id, "amount_micro_inr": amount, "issue": wanted.issue}
