@@ -150,6 +150,7 @@ def to_route(row: RouteRow) -> Route:
         policy=row.policy,
         candidates=row.candidates,
         ab=row.ab_config,
+        shadow=row.shadow_config,
     )
 
 

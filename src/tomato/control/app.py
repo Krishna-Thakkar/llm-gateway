@@ -34,6 +34,7 @@ from tomato.shared.evals import EVAL_TEAM_ID
 from tomato.shared.money import MICRO
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
+from tomato.shared.shadow import SHADOW_TEAM_ID
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await teams.add_fixed_team(session, platform_id, PLATFORM_TEAM.name, None)
         budget = settings.eval_team_budget_inr * MICRO
         await teams.add_fixed_team(session, EVAL_TEAM_ID, "Evals", budget)
+        budget = settings.shadow_team_budget_inr * MICRO
+        await teams.add_fixed_team(session, SHADOW_TEAM_ID, "Shadow", budget)
         await add_refund_agent(session, settings)
         await login.save_users(session, login.configured_users(settings))
     publisher = Publisher(sessions, redis, settings.provider_names)

@@ -130,6 +130,17 @@ class Settings(BaseSettings):
     eval_trace_checks: int = 10
     eval_team_budget_inr: int = 50
 
+    # Shadow traffic. Copies wait in Redis, and above this number the oldest are lost.
+    shadow_stream_length: int = 1000
+    # Larger requests are not copied, so that the copies cannot fill the memory of Redis.
+    shadow_max_input_tokens: int = 16_000
+    # Copies that are answered at the same time.
+    shadow_parallel: int = 4
+    shadow_rpm: int = 600
+    # Longer than a few copies take. The worker removes the key when it has their answers.
+    shadow_key_seconds: int = 600
+    shadow_team_budget_inr: int = 50
+
     # The refund agent. It is an app like any other, so it has an ordinary key. The control plane
     # creates its team when a key is set.
     agent_api_key: SecretStr = SecretStr("")

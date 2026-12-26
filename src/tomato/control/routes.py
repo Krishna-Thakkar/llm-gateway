@@ -18,7 +18,7 @@ from tomato.control.teams import find_team
 from tomato.gateway.routing.latency import Latencies
 from tomato.gateway.routing.policy import TYPICAL_OUTPUT_TOKENS, candidates
 from tomato.gateway.usage import Usage
-from tomato.shared.config import AbTest, Catalog, Policy
+from tomato.shared.config import AbTest, Catalog, Policy, Shadow
 from tomato.shared.errors import ApiError
 from tomato.shared.tables import ModelRow, PromptRow, RouteRow, TeamRow
 
@@ -49,12 +49,20 @@ class AbInput(BaseModel):
     variants: list[VariantInput] = Field(min_length=2, max_length=5)
 
 
+class ShadowInput(BaseModel):
+    """A model to try out, and how many of 100 requests are copied for it."""
+
+    model: str
+    percent: int = Field(ge=1, le=100)
+
+
 class RouteInput(BaseModel):
     """What an admin can choose. No candidates means every model."""
 
     policy: Policy
     candidates: list[str] = Field(max_length=50)
     ab: AbInput | None
+    shadow: ShadowInput | None
 
 
 class NewRouteInput(RouteInput):
@@ -78,6 +86,7 @@ class RouteDetails(BaseModel):
     # In which order the models are tried for a typical request.
     order: list[str]
     ab: AbTest | None
+    shadow: Shadow | None
 
 
 class ModelView(BaseModel):
@@ -178,7 +187,10 @@ async def change_route(
         models = [variant.model for variant in body.ab.variants if variant.model]
         require_models(models, catalog, "ab.variants")
         await require_versions(session, body.ab)
+    if body.shadow:
+        require_models([body.shadow.model], catalog, "shadow.model")
     route.policy = body.policy
+    route.shadow_config = body.shadow and body.shadow.model_dump()
     route.candidates = list(dict.fromkeys(body.candidates))
     new = body.ab and body.ab.model_dump()
     old = route.ab_config and AbTest.model_validate(route.ab_config).model_dump()

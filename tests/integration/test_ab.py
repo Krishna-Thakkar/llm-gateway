@@ -18,7 +18,7 @@ MODELS_TEST = {
     ]
 }
 NO_BUDGET = {"monthly_budget_inr": None, "monthly_token_budget": None, "blocked_topics": []}
-ROUTE = {"policy": "cheapest", "candidates": [], "ab": None}
+ROUTE = {"policy": "cheapest", "candidates": [], "ab": None, "shadow": None}
 
 
 @pytest.fixture
@@ -173,6 +173,8 @@ def test_variants_do_not_share_cached_answers(
             {"ab": {"variants": [{"name": n, "weight": 1, "prompt_version": 1} for n in "ab"]}},
             "ab.prompt",
         ),
+        ({"shadow": {"model": "no-such-model", "percent": 10}}, "shadow"),
+        ({"shadow": {"model": HAIKU, "percent": 0}}, "shadow.percent"),
     ],
 )
 def test_impossible_settings_are_refused(

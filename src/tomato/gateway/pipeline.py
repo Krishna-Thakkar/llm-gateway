@@ -26,6 +26,7 @@ from tomato.gateway.requests import parse_request, read_body
 from tomato.gateway.routing.ab import apply_variant, choose_variant
 from tomato.gateway.routing.executor import Answer, Attempt, Call, Executor
 from tomato.gateway.routing.policy import candidates, expected_usage, route_for
+from tomato.gateway.shadow import queue_shadow_job, shadow_job
 from tomato.gateway.stream import STREAM_INTERRUPTED, ProviderStream, replay, send_stream
 from tomato.gateway.usage import cost_micro_inr
 from tomato.shared.config import KeyConfig
@@ -229,6 +230,9 @@ class ChatCompletions:
             )
             seconds = record.key.team.cache_ttl_seconds
             state.background.start(state.cache.keep(record.question, answer, seconds))
+        if job := shadow_job(record, state.config.catalog, self._settings):
+            length = self._settings.shadow_stream_length
+            state.background.start(queue_shadow_job(state.redis, job, length))
         if record.topic_call:
             check = record.topic_check_trace(self._settings.inr_per_usd)
             charging = state.limits.charge(

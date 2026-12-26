@@ -24,7 +24,7 @@ TEAM = {
     "blocked_topics": [],
     "default_route": "cheapest",
 }
-ROUTE = {"policy": "cheapest", "candidates": [], "ab": None}
+ROUTE = {"policy": "cheapest", "candidates": [], "ab": None, "shadow": None}
 
 
 @pytest.fixture
@@ -110,6 +110,7 @@ READS = [
     "/api/models",
     "/api/routes",
     "/api/ab-reports",
+    "/api/shadow-reports",
 ]
 
 

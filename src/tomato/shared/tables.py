@@ -103,6 +103,8 @@ class RouteRow(Base):
     candidates: Mapped[list[str]] = mapped_column(default=list)
     # An `AbTest`, which is explained in `shared/config.py`.
     ab_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # A `Shadow`, which is explained there too.
+    shadow_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class ModelRow(Base):
@@ -295,3 +297,24 @@ class FeedbackRow(Base):
     score: Mapped[float]
     comment: Mapped[str | None]
     created_at: Mapped[datetime]
+
+
+class ShadowResultRow(Base):
+    """A request that a second model answered too.
+
+    What both said, how long they took and what they cost is in their traces.
+    """
+
+    __tablename__ = "shadow_results"
+
+    # The request of the caller.
+    trace_id: Mapped[str] = mapped_column(primary_key=True)
+    team_id: Mapped[uuid.UUID]
+    route: Mapped[str]
+    # The candidate.
+    model: Mapped[str]
+    candidate_trace_id: Mapped[str]
+    # Why the candidate has no answer.
+    error: Mapped[str | None]
+    similarity: Mapped[float | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)

@@ -1,6 +1,6 @@
-"""Runs evals in the background. Run with `python -m tomato.workers.jobs`.
+"""Runs evals and shadow traffic in the background. Run with `python -m tomato.workers.jobs`.
 
-There is no queue. An unfinished run in the database is the job, so nothing can be lost or done
+Evals have no queue. An unfinished run in the database is the job, so nothing can be lost or done
 twice when this process stops.
 """
 
@@ -29,6 +29,7 @@ from tomato.shared.settings import Settings, get_settings
 from tomato.shared.tables import DatasetItemRow, EvalResultRow, EvalRunRow, TeamRow, TraceRow
 from tomato.shared.trace import MAX_TEXT_LENGTH
 from tomato.workers.scorers import JUDGE_FORMAT, judge_messages, matches
+from tomato.workers.shadow import ShadowWorker
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ class Reply:
     trace_id: str | None
 
 
-class JobWorker:
+class EvalWorker:
     """Works on one run at a time, and on several questions of it."""
 
     def __init__(
@@ -231,7 +232,9 @@ async def main() -> None:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     timeout = aiohttp.ClientTimeout(total=settings.total_timeout_seconds + 10)
     async with aiohttp.ClientSession(timeout=timeout) as http:
-        await JobWorker(sessions, redis, http, settings).run()
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(EvalWorker(sessions, redis, http, settings).run())
+            tasks.create_task(ShadowWorker(sessions, redis, http, settings).run())
 
 
 if __name__ == "__main__":

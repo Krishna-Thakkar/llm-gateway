@@ -97,6 +97,13 @@ class AbTest(BaseModel):
     started_at: datetime
 
 
+class Shadow(BaseModel):
+    """A model that answers a copy of some requests after the caller has the real answer."""
+
+    model: str
+    percent: int
+
+
 class Route(BaseModel):
     """A named way to choose a model. No candidates means every model in the catalog."""
 
@@ -104,6 +111,7 @@ class Route(BaseModel):
     policy: Policy = "cheapest"
     candidates: list[str] = []
     ab: AbTest | None = None
+    shadow: Shadow | None = None
 
 
 class TeamConfig(BaseModel):
