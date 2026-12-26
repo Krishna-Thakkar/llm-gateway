@@ -109,6 +109,22 @@ class Settings(BaseSettings):
     login_tries: int = 10
     login_window_seconds: int = 900
 
+    # Where the job worker sends its requests, so that evals take the same path as everyone else.
+    gateway_url: str = "http://localhost:8000"
+    job_poll_seconds: float = 1
+    # Questions of a run that are asked at the same time.
+    eval_parallel: int = 4
+    eval_tries: int = 4
+    eval_max_pause_seconds: float = 20
+    eval_max_output_tokens: int = 2048
+    # Longer than any run takes. The worker removes the key at the end of a run.
+    eval_key_seconds: int = 6 * 3600
+    eval_rpm: int = 600
+    eval_judge_model: str = "gpt-6-luna"
+    # How often a run looks for its last traces before it is closed without them.
+    eval_trace_checks: int = 10
+    eval_team_budget_inr: int = 50
+
     playground_key_seconds: int = 3600
     playground_rpm: int = 60
 

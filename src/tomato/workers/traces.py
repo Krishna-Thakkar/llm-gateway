@@ -101,7 +101,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
     redis = create_redis(settings)
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
     await TraceWorker(redis, engine, settings).run()
 
 

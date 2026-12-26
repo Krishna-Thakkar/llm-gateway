@@ -13,11 +13,12 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tomato.control import login, metrics, playground, prompts, teams, test_hooks, traces
+from tomato.control import evals, login, metrics, playground, prompts, teams, test_hooks, traces
 from tomato.control.catalog import add_missing_models
 from tomato.control.publisher import Publisher
 from tomato.shared.config import PLATFORM_TEAM
 from tomato.shared.errors import ApiError, describe, error_body, on_api_error
+from tomato.shared.evals import EVAL_TEAM_ID
 from tomato.shared.money import MICRO
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
@@ -29,7 +30,7 @@ log = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Connect, make sure the catalog has models, and start publishing config."""
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
     # Rows are still read after a commit, when they are published.
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     redis = create_redis(settings)
@@ -40,6 +41,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Without a budget of its own, because the limit for the whole platform already covers it.
         platform_id = uuid.UUID(PLATFORM_TEAM.id)
         await teams.add_fixed_team(session, platform_id, PLATFORM_TEAM.name, None)
+        budget = settings.eval_team_budget_inr * MICRO
+        await teams.add_fixed_team(session, EVAL_TEAM_ID, "Evals", budget)
         await login.save_users(session, login.configured_users(settings))
     publisher = Publisher(sessions, redis, settings.provider_names)
     app.state.settings = settings
@@ -88,7 +91,7 @@ def create_app() -> FastAPI:
         """Liveness check."""
         return {"status": "ok"}
 
-    for page in (login, teams, prompts, traces, metrics, playground):
+    for page in (login, teams, prompts, evals, traces, metrics, playground):
         app.include_router(page.router)
     if get_settings().enable_test_hooks:
         app.include_router(test_hooks.router)

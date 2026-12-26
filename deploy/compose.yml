@@ -89,6 +89,16 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  job-worker:
+    <<: *python
+    command: python -m tomato.workers.jobs
+    init: true
+    environment:
+      <<: *database-env
+      GATEWAY_URL: http://gateway:8000
+    depends_on:
+      gateway: { condition: service_healthy }
+
   migrate:
     image: tomato
     build: ..
