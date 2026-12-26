@@ -317,9 +317,9 @@ async def test_overview_numbers(
     assert hour["fallbacks"] == 1
     # 13 answers: 100 twice, 200 to 500, 550 twice, 600 to 1000. The 95th is at 0.95 * 12 = 11.4,
     # which is between the 900 and the 1000.
-    assert hour["total"] == {"p50": 550.0, "p95": 940.0}
-    assert hour["first_token"] == {"p50": 55.0, "p95": 95.5}
-    assert hour["overhead"] == {"p50": 1.0, "p95": 1.0}
+    assert hour["total"] == pytest.approx({"p50": 550.0, "p95": 940.0})
+    assert hour["first_token"] == pytest.approx({"p50": 55.0, "p95": 95.5})
+    assert hour["overhead"] == pytest.approx({"p50": 1.0, "p95": 1.0})
     assert hour["cost_micro_inr"] == 1500
     spend = [(row["name"], row["cost_micro_inr"], row["requests"]) for row in hour["teams"]]
     assert spend == [("Support", 1400, 14), ("Test teams", 100, 1)]

@@ -2,16 +2,19 @@
 
 Usage: python scripts/verify_live.py https://example.com
 
-It needs the test hooks to be on, because it creates its own teams. With real providers a run costs
-well under one rupee. The exit code is 1 if any check fails.
+It needs the test hooks to be on, because it creates its own teams. It logs in with VIEWER_EMAIL and
+VIEWER_PASSWORD from the environment, or with the login of `make dev`. With real providers a run
+costs well under one rupee. The exit code is 1 if any check fails.
 """
 
 import json
+import os
 import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from functools import cached_property
 from typing import Any
 
 import httpx2
@@ -31,6 +34,11 @@ ORDER_TOOL: dict[str, Any] = {
 }
 QUESTION = {"role": "user", "content": "What is the status of order TOM-1042? Use the tool."}
 GREETING = [{"role": "user", "content": "Reply with one short greeting."}]
+VIEWER = {
+    "email": os.environ.get("VIEWER_EMAIL", "viewer@example.com"),
+    "password": os.environ.get("VIEWER_PASSWORD", "viewer"),
+}
+TRACE_SECONDS = 2
 
 
 class Deployment:
@@ -44,6 +52,23 @@ class Deployment:
         for model in self.client.models.list():
             if model.owned_by != "tomato":
                 self.models.setdefault(model.owned_by, model.id)
+
+    @cached_property
+    def viewer(self) -> httpx2.Client:
+        """The admin API, as someone who may only read."""
+        http = httpx2.Client(base_url=self.url, timeout=30)
+        assert http.post("/api/login", json=VIEWER).status_code == 200, "the login was refused"
+        return http
+
+    def trace(self, trace_id: str) -> tuple[dict[str, Any], float]:
+        """A saved trace, and the seconds until it could be read."""
+        started = time.perf_counter()
+        while time.perf_counter() - started < TRACE_SECONDS:
+            response = self.viewer.get(f"/api/traces/{trace_id}")
+            if response.status_code == 200:
+                return response.json(), time.perf_counter() - started
+            time.sleep(0.02)
+        raise AssertionError(f"no trace after {TRACE_SECONDS} seconds")
 
     def new_client(self, **limits: object) -> openai.OpenAI:
         """The official SDK, with the key of a new team."""
@@ -223,6 +248,52 @@ def check_accounting(live: Deployment) -> str:
     return f"{total} tokens in {2 * len(live.models)} answers, {report['spent_inr']} rupees"
 
 
+def check_login(live: Deployment) -> str:
+    """The UI loads, nobody reads without a login, and a viewer cannot change anything."""
+    assert 'id="root"' in httpx2.get(f"{live.url}/traces", timeout=30).text, "the UI is missing"
+    unknown = httpx2.get(f"{live.url}/api/teams", timeout=30).status_code
+    assert unknown == 401, f"status {unknown} without a login"
+    team_id = live.viewer.get("/api/teams").raise_for_status().json()[0]["id"]
+    refused = live.viewer.post(f"/api/teams/{team_id}/keys", json={"rpm": 1}).status_code
+    assert refused == 403, f"status {refused} for a viewer who creates a key"
+    return "401 without a login, 403 for a viewer who edits"
+
+
+def check_trace(live: Deployment) -> str:
+    """A request shows up in the UI within 2 seconds, with the numbers the caller got."""
+    raw = live.client.chat.completions.with_raw_response.create(model="auto", messages=GREETING)
+    usage, model = raw.parse().usage, raw.parse().model
+    trace, waited = live.trace(raw.headers["x-tomato-trace-id"])
+    assert (trace["model"], trace["status"]) == (model, 200), f"{trace['model']} is not {model}"
+    tokens = (trace["prompt_tokens"], trace["completion_tokens"])
+    assert tokens == (usage.prompt_tokens, usage.completion_tokens), f"tokens {tokens}"
+    return f"visible after {waited * 1000:.0f} ms"
+
+
+def check_fallback_trace(live: Deployment) -> str:
+    """The trace of a fallback shows the failed attempts and the one that answered."""
+    provider, model = next(iter(live.models.items()))
+    raw = live.new_client().chat.completions.with_raw_response.create(
+        model=model,
+        messages=GREETING,
+        extra_headers={"X-Tomato-Chaos": f"fail-provider={provider}"},
+    )
+    trace, _ = live.trace(raw.headers["x-tomato-trace-id"])
+    first, last = trace["attempts"][0], trace["attempts"][-1]
+    assert (first["provider"], first["failure"]) == (provider, "server"), f"first attempt {first}"
+    assert last["failure"] is None and last["model"] == raw.parse().model, f"last attempt {last}"
+    names = [f"{a['provider']} {a['failure'] or 'ok'}" for a in trace["attempts"]]
+    return ", ".join(names)
+
+
+def check_overview(live: Deployment) -> str:
+    """The dashboard has latency, failures and spend by team."""
+    data = live.viewer.get("/api/metrics/overview?range=1h").raise_for_status().json()
+    assert data["requests"] and data["teams"], "no requests in the last hour"
+    assert data["total"]["p50"] <= data["total"]["p95"], f"times {data['total']}"
+    return f"p50 {data['total']['p50']:.0f} ms, p95 {data['total']['p95']:.0f} ms"
+
+
 def main() -> int:
     """Run every check, print a line for each, and return the exit code."""
     live = Deployment(sys.argv[1])
@@ -235,6 +306,10 @@ def main() -> int:
         ("zero budget", lambda: check_zero_budget(live)),
         ("small budget", lambda: check_small_budget(live)),
         ("accounting", lambda: check_accounting(live)),
+        ("login", lambda: check_login(live)),
+        ("trace", lambda: check_trace(live)),
+        ("trace of a fallback", lambda: check_fallback_trace(live)),
+        ("overview", lambda: check_overview(live)),
     ]
     for provider, model in live.models.items():
         checks += [
