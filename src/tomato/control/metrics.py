@@ -2,7 +2,7 @@
 
 import time
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import orjson
@@ -12,21 +12,14 @@ from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tomato.control.login import current_user
-from tomato.control.traces import FAILED, REFUSED
+from tomato.control.traces import FAILED, REFUSED, within
 from tomato.shared.config import BREAKERS_KEY
+from tomato.shared.ranges import Range, TimeSpan, resolve
 from tomato.shared.tables import ModelRow, TeamRow, TraceRow
 from tomato.shared.trace import DROPPED_KEY, STREAM
 
 router = APIRouter(prefix="/api", tags=["metrics"], dependencies=[Depends(current_user)])
 
-Range = Literal["1h", "24h", "7d"]
-
-# How far to look back, and how much time one point of the chart covers.
-RANGES: dict[Range, tuple[timedelta, timedelta]] = {
-    "1h": (timedelta(hours=1), timedelta(minutes=1)),
-    "24h": (timedelta(hours=24), timedelta(minutes=30)),
-    "7d": (timedelta(days=7), timedelta(hours=3)),
-}
 MAX_ROWS = 10
 
 ANSWERED = TraceRow.status == 200
@@ -85,6 +78,8 @@ class TraceQueue(BaseModel):
 class Overview(BaseModel):
     """Everything on the overview page except the breakers. Times are in milliseconds."""
 
+    since: datetime
+    until: datetime
     requests: int
     errors: int
     refused: int
@@ -116,16 +111,23 @@ class BreakerView(BaseModel):
 
 @router.get("/metrics/overview")
 async def show_overview(request: Request, range: Range = "1h") -> Overview:
-    """Totals and charts for a period that ends now."""
-    length, step = RANGES[range]
-    since = floor(datetime.now(UTC) - length, step)
+    """Totals and charts for a period."""
+    span = resolve(range, datetime.now(UTC))
     async with request.app.state.sessions() as session:
-        totals = await read_totals(session, since)
-        series = await read_series(session, since, step)
-        teams = await read_teams(session, since)
-        models = await read_models(session, since)
+        totals = await read_totals(session, span)
+        series = await read_series(session, span)
+        teams = await read_teams(session, span)
+        models = await read_models(session, span)
     queue = await read_queue(request)
-    return Overview(**totals, series=series, teams=teams, models=models, queue=queue)
+    return Overview(
+        since=span.since,
+        until=span.until,
+        **totals,
+        series=series,
+        teams=teams,
+        models=models,
+        queue=queue,
+    )
 
 
 @router.get("/breakers")
@@ -157,7 +159,7 @@ def percentile(share: float, column: ColumnElement[Any]) -> ColumnElement[float]
     return func.percentile_cont(share).within_group(column).filter(ANSWERED)
 
 
-async def read_totals(session: AsyncSession, since: datetime) -> dict[str, Any]:
+async def read_totals(session: AsyncSession, span: TimeSpan) -> dict[str, Any]:
     """The tiles at the top of the page."""
     query = select(
         func.count().label("requests"),
@@ -178,16 +180,16 @@ async def read_totals(session: AsyncSession, since: datetime) -> dict[str, Any]:
         percentile(0.95, TraceRow.first_token_ms).label("first_token_p95"),
         percentile(0.5, TraceRow.overhead_ms).label("overhead_p50"),
         percentile(0.95, TraceRow.overhead_ms).label("overhead_p95"),
-    ).where(TraceRow.created_at >= since)
+    ).where(within(span))
     row = (await session.execute(query)).mappings().one()
     names = ("total", "first_token", "overhead")
     times = {name: Percentiles(p50=row[f"{name}_p50"], p95=row[f"{name}_p95"]) for name in names}
     return dict(row) | times
 
 
-async def read_series(session: AsyncSession, since: datetime, step: timedelta) -> list[Point]:
+async def read_series(session: AsyncSession, span: TimeSpan) -> list[Point]:
     """One point for every step, also for those without a request."""
-    slice_start = func.date_bin(step, TraceRow.created_at, since).label("at")
+    slice_start = func.date_bin(span.step, TraceRow.created_at, span.since).label("at")
     query = (
         select(
             slice_start,
@@ -197,18 +199,19 @@ async def read_series(session: AsyncSession, since: datetime, step: timedelta) -
             percentile(0.5, TraceRow.total_ms).label("p50"),
             percentile(0.95, TraceRow.total_ms).label("p95"),
         )
-        .where(TraceRow.created_at >= since)
+        .where(within(span))
         .group_by(slice_start)
     )
     found = {row["at"]: Point(**row) for row in (await session.execute(query)).mappings()}
     points = []
-    while since <= datetime.now(UTC):
-        points.append(found.get(since) or Point(at=since))
-        since += step
+    at = span.since
+    while at < span.until:
+        points.append(found.get(at) or Point(at=at))
+        at += span.step
     return points
 
 
-async def read_teams(session: AsyncSession, since: datetime) -> list[TeamSpend]:
+async def read_teams(session: AsyncSession, span: TimeSpan) -> list[TeamSpend]:
     """The teams that spent the most."""
     team_id = case((TeamRow.is_test, None), else_=TeamRow.id).label("team_id")
     name = case((TeamRow.is_test, "Test teams"), else_=TeamRow.name).label("name")
@@ -223,7 +226,7 @@ async def read_teams(session: AsyncSession, since: datetime) -> list[TeamSpend]:
             cost,
         )
         .join(TeamRow, TeamRow.id == TraceRow.team_id)
-        .where(TraceRow.created_at >= since)
+        .where(within(span))
         .group_by(team_id, name)
         .order_by(cost.desc())
         .limit(MAX_ROWS)
@@ -231,7 +234,7 @@ async def read_teams(session: AsyncSession, since: datetime) -> list[TeamSpend]:
     return [TeamSpend(**row) for row in (await session.execute(query)).mappings()]
 
 
-async def read_models(session: AsyncSession, since: datetime) -> list[ModelLoad]:
+async def read_models(session: AsyncSession, span: TimeSpan) -> list[ModelLoad]:
     """The models that answered the most requests."""
     requests = func.count().label("requests")
     query = (
@@ -242,7 +245,7 @@ async def read_models(session: AsyncSession, since: datetime) -> list[ModelLoad]
             func.sum(TraceRow.cost_micro_inr).label("cost_micro_inr"),
             percentile(0.5, TraceRow.total_ms).label("p50"),
         )
-        .where(TraceRow.created_at >= since, TraceRow.model.is_not(None))
+        .where(within(span), TraceRow.model.is_not(None))
         .group_by(TraceRow.provider, TraceRow.model)
         .order_by(requests.desc())
         .limit(MAX_ROWS)
@@ -262,9 +265,3 @@ async def read_queue(request: Request) -> TraceQueue:
     return TraceQueue(
         waiting=waiting, oldest_seconds=max(0, time.time() - added), dropped=int(dropped or 0)
     )
-
-
-def floor(moment: datetime, step: timedelta) -> datetime:
-    """The start of the slice that a moment is in, so that slices do not move between two reads."""
-    seconds = step.total_seconds()
-    return datetime.fromtimestamp(moment.timestamp() // seconds * seconds, UTC)

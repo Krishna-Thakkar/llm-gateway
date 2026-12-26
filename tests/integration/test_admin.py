@@ -3,21 +3,19 @@
 import time
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx2
 import pytest
 import redis
 from conftest import ADMIN, log_in
-from helpers import user
-from sqlalchemy import insert, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from helpers import ago, save_traces, user
 
 from tomato.control.login import configured_users
+from tomato.shared.budgets import INDIA
 from tomato.shared.ids import hash_key
 from tomato.shared.settings import Settings
-from tomato.shared.tables import TraceRow
 
 TEAM = {
     "name": "Support",
@@ -229,45 +227,6 @@ def test_the_playground_key_works_and_expires(
 # Traces and metrics
 
 
-async def save_traces(*traces: dict[str, Any]) -> None:
-    """Replace all traces with known ones."""
-    base = {
-        "key_id": "k",
-        "requested_model": "auto",
-        "route": "cheapest",
-        "policy": "cheapest",
-        "provider": "openai",
-        "model": "gpt-6-luna",
-        "fallback": False,
-        "stream": False,
-        "status": 200,
-        "attempts": [],
-        "prompt_tokens": 10,
-        "completion_tokens": 5,
-        "cached_tokens": 0,
-        "usage_estimated": False,
-        "cost_micro_inr": 100,
-        "total_ms": 100,
-        "overhead_ms": 1,
-        "error_code": None,
-        "first_token_ms": None,
-        "session_id": None,
-        "cache": None,
-        "saved_micro_inr": 0,
-    }
-    rows = [base | {"id": uuid.uuid4().hex} | trace for trace in traces]
-    engine = create_async_engine(Settings().database_url)
-    async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE traces"))
-        await connection.execute(insert(TraceRow), rows)
-    await engine.dispose()
-
-
-def ago(**time_: float) -> datetime:
-    """A moment in the past."""
-    return datetime.now(UTC) - timedelta(**time_)
-
-
 async def test_overview_numbers(
     viewer: httpx2.Client, team: dict[str, Any], new_key: Callable[..., str]
 ) -> None:
@@ -316,6 +275,29 @@ async def test_overview_numbers(
     assert (day["requests"], day["cost_micro_inr"]) == (16, 1507)
 
 
+async def test_overview_of_a_calendar_day(viewer: httpx2.Client, team: dict[str, Any]) -> None:
+    """Days begin at midnight in India. Yesterday has an end, so today is not in it."""
+    midnight = datetime.now(INDIA).replace(hour=0, minute=0, second=0, microsecond=0)
+    ours = {"team_id": uuid.UUID(team["id"])}
+    await save_traces(
+        ours | {"created_at": midnight - timedelta(days=1, microseconds=1), "cost_micro_inr": 1},
+        ours | {"created_at": midnight - timedelta(days=1), "cost_micro_inr": 20},
+        ours | {"created_at": midnight - timedelta(microseconds=1), "cost_micro_inr": 300},
+        ours | {"created_at": midnight, "cost_micro_inr": 4000},
+    )
+    today, yesterday = (
+        viewer.get("/api/metrics/overview", params={"range": day}).json()
+        for day in ("today", "yesterday")
+    )
+    assert (today["cost_micro_inr"], yesterday["cost_micro_inr"]) == (4000, 320)
+    assert [team["cost_micro_inr"] for team in yesterday["teams"]] == [320]
+    assert [model["requests"] for model in yesterday["models"]] == [2]
+    assert len(yesterday["series"]) == 48
+    assert sum(point["requests"] for point in yesterday["series"]) == 2
+    assert datetime.fromisoformat(yesterday["until"]) == midnight
+    assert datetime.fromisoformat(today["since"]) == midnight
+
+
 async def test_overview_without_traffic(viewer: httpx2.Client) -> None:
     """No request means no percentiles, and not zero milliseconds."""
     await save_traces({"team_id": uuid.uuid4(), "created_at": ago(days=30)})
@@ -352,6 +334,22 @@ async def test_traces_are_filtered_and_paged(viewer: httpx2.Client, team: dict[s
     assert len(ids(model="gpt-6-luna")) == 7
     detail = viewer.get("/api/traces/moved").json()
     assert (detail["team_name"], detail["attempts"]) == ("Support", [])
+
+
+async def test_the_slowest_traces(viewer: httpx2.Client, team: dict[str, Any]) -> None:
+    """A period limits the search, because the slowest request ever is rarely the question."""
+    ours = {"team_id": uuid.UUID(team["id"])}
+    await save_traces(
+        ours | {"id": "slow", "created_at": ago(minutes=3), "total_ms": 900.0},
+        ours | {"id": "slower", "created_at": ago(minutes=2), "total_ms": 1200.0},
+        ours | {"id": "fast", "created_at": ago(minutes=1), "total_ms": 80.0},
+        ours | {"id": "long ago", "created_at": ago(hours=3), "total_ms": 9000.0},
+    )
+    params = {"range": "1h", "sort": "slowest", "limit": 2}
+    found = viewer.get("/api/traces", params=params).json()
+    assert [trace["id"] for trace in found] == ["slower", "slow"]
+    newest = viewer.get("/api/traces", params={"range": "1h"}).json()
+    assert [trace["id"] for trace in newest] == ["fast", "slower", "slow"]
 
 
 def test_an_open_breaker_is_shown(viewer: httpx2.Client, stores: redis.Redis) -> None:

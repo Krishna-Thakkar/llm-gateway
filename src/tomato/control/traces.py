@@ -1,7 +1,7 @@
 """Finding and reading traces."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -9,12 +9,11 @@ from sqlalchemy import ColumnElement, Select, or_, select
 
 from tomato.control.login import current_user
 from tomato.shared.errors import ApiError
+from tomato.shared.ranges import Range, TimeSpan, resolve
 from tomato.shared.tables import TeamRow, TraceRow
-from tomato.shared.trace import Trace
+from tomato.shared.trace import Outcome, Trace
 
 router = APIRouter(prefix="/api/traces", tags=["traces"], dependencies=[Depends(current_user)])
-
-Outcome = Literal["ok", "error", "refused", "fallback", "cached"]
 
 # The platform failed: no answer, or only half of one. A caller's mistake is not counted here.
 FAILED = or_(TraceRow.status >= 500, TraceRow.error_code == "stream_interrupted")
@@ -43,11 +42,14 @@ async def list_traces(
     model: str | None = None,
     session_id: str | None = None,
     outcome: Outcome | None = None,
+    range: Range | None = None,
+    sort: Literal["newest", "slowest"] = "newest",
     before: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[TraceView]:
     """The newest traces. For the next page, `before` is the time of the last one."""
-    query = with_team().order_by(TraceRow.created_at.desc()).limit(limit)
+    order = TraceRow.created_at if sort == "newest" else TraceRow.total_ms
+    query = with_team().order_by(order.desc()).limit(limit)
     if team_id:
         query = query.where(TraceRow.team_id == team_id)
     if model:
@@ -56,6 +58,8 @@ async def list_traces(
         query = query.where(TraceRow.session_id == session_id)
     if outcome:
         query = query.where(OUTCOMES[outcome])
+    if range:
+        query = query.where(within(resolve(range, datetime.now(UTC))))
     if before:
         query = query.where(TraceRow.created_at < before)
     async with request.app.state.sessions() as session:
@@ -71,6 +75,11 @@ async def show_trace(request: Request, trace_id: str) -> TraceView:
         message = "There is no such trace. A new one can take a second or two to appear"
         raise ApiError(404, message, "not_found")
     return to_view(*found)
+
+
+def within(span: TimeSpan) -> ColumnElement[bool]:
+    """Traces of a period."""
+    return (TraceRow.created_at >= span.since) & (TraceRow.created_at < span.until)
 
 
 def with_team() -> Select[Any]:

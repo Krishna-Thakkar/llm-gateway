@@ -7,7 +7,13 @@ import { LatencyChart, RequestChart } from "../charts";
 import { count, inr, ms, percent } from "../format";
 import { Empty, PageHeader, Pending } from "../ui";
 
-const RANGES = { "1h": "1 hour", "24h": "24 hours", "7d": "7 days" };
+const RANGES = {
+  "1h": "1 hour",
+  "24h": "24 hours",
+  "7d": "7 days",
+  today: "Today",
+  yesterday: "Yesterday",
+};
 const REFRESH_MS = 5000;
 
 /** The whole page. It refreshes by itself. */

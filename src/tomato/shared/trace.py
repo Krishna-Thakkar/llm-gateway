@@ -24,6 +24,8 @@ Text = Annotated[str, clean(MAX_TEXT_LENGTH)]
 
 TopicCheck = Literal["passed", "blocked", "failed"]
 CacheResult = Literal["hit", "miss", "skip"]
+# Groups of traces to look for. An error is the platform's fault, and a refusal is not.
+Outcome = Literal["ok", "error", "refused", "fallback", "cached"]
 
 
 class TraceAttempt(BaseModel):

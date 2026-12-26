@@ -377,7 +377,7 @@ export interface paths {
         };
         /**
          * Show Overview
-         * @description Totals and charts for a period that ends now.
+         * @description Totals and charts for a period.
          */
         get: operations["show_overview_api_metrics_overview_get"];
         put?: never;
@@ -647,6 +647,16 @@ export interface components {
          * @description Everything on the overview page except the breakers. Times are in milliseconds.
          */
         Overview: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
             /** Requests */
             requests: number;
             /** Errors */
@@ -1849,6 +1859,8 @@ export interface operations {
                 model?: string | null;
                 session_id?: string | null;
                 outcome?: ("ok" | "error" | "refused" | "fallback" | "cached") | null;
+                range?: ("1h" | "24h" | "7d" | "today" | "yesterday") | null;
+                sort?: "newest" | "slowest";
                 before?: string | null;
                 limit?: number;
             };
@@ -1912,7 +1924,7 @@ export interface operations {
     show_overview_api_metrics_overview_get: {
         parameters: {
             query?: {
-                range?: "1h" | "24h" | "7d";
+                range?: "1h" | "24h" | "7d" | "today" | "yesterday";
             };
             header?: never;
             path?: never;
