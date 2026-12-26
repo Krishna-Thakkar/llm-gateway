@@ -330,6 +330,18 @@ def check_personal_data(live: Deployment) -> str:
     return f"answer: {answer[:60]!r}"
 
 
+def check_personal_data_in_words(live: Deployment) -> str:
+    """A Hindi message with a name, a spelled-out number and an address."""
+    secrets = ["राहुल शर्मा", "नौ आठ सात छह पाँच चार तीन दो एक शून्य", "12, एमजी रोड"]
+    text = "मेरा नाम {} है। मेरा नंबर {} है। मेरा पता {} है। मेरा ऑर्डर कहाँ है?"
+    answer, headers = ask(live.client, text.format(*secrets))
+    trace, _ = live.trace(headers["x-tomato-trace-id"])
+    assert trace["input"] == text.format("[NAME_1]", "[PHONE_1]", "[ADDRESS_1]"), trace["input"]
+    for secret in secrets:
+        assert secret not in answer, f"{secret} reached the model"
+    return trace["input"][:60]
+
+
 def check_blocked_topic(live: Deployment) -> str:
     """A question is refused if it names the topic. Other questions are answered."""
     client = live.new_client(blocked_topics=["politics"])
@@ -626,6 +638,7 @@ def main() -> int:
         ("small budget", lambda: check_small_budget(live)),
         ("accounting", lambda: check_accounting(live)),
         ("personal data", lambda: check_personal_data(live)),
+        ("personal data in words", lambda: check_personal_data_in_words(live)),
         ("blocked topic", lambda: check_blocked_topic(live)),
         ("cache", lambda: check_cache(live)),
         ("login", lambda: check_login(live)),

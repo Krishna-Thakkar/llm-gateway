@@ -83,6 +83,20 @@ async def test_personal_data_stays_inside(
     assert trace["redacted"] == ["aadhaar", "email", "pan", "phone"]
 
 
+async def test_personal_data_in_words(client: Client, mock_providers: MockProviders) -> None:
+    """A Hindi message as people speak it. The question itself must still reach the provider."""
+    text = (
+        "मेरा नाम राहुल शर्मा है, नंबर नौ आठ सात छह पाँच चार तीन दो एक शून्य। "
+        "मेरा पता 12, एमजी रोड, पुणे है। मेरा ऑर्डर कहाँ है?"
+    )
+    clean = "मेरा नाम [NAME_1] है, नंबर [PHONE_1]। मेरा पता [ADDRESS_1] है। मेरा ऑर्डर कहाँ है?"
+    trace = await saved(client.chat(messages=[user(text)]))
+    [request] = mock_providers.requests()
+    assert request["body"]["messages"] == [user(clean)]
+    assert trace["input"] == clean
+    assert trace["redacted"] == ["address", "name", "phone"]
+
+
 async def test_personal_data_in_failed_requests(
     client: Client, mock_providers: MockProviders, read_logs: Callable[[], str]
 ) -> None:

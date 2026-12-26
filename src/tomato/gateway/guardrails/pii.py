@@ -7,9 +7,12 @@ letting something through. The original values are kept nowhere.
 import re
 import sys
 import unicodedata
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import orjson
+
+from tomato.gateway.guardrails.words import Found, find_addresses, find_names, find_numbers
 
 # Every digit of every script, such as the Devanagari ९, as a digit from 0 to 9. One character
 # stays one character, so a match has the same position in the original text.
@@ -93,29 +96,23 @@ class Redactor:
                 request[field] = self._value(request[field])
 
     def _line(self, line: str) -> str:
-        """One line with placeholders."""
-        if not TRIGGER.search(line):
-            return line
-        plain = line if line.isascii() else line.translate(DIGITS)
+        """One line with placeholders. Each step reads what the one before it has left."""
+        for find in (find_patterns, find_numbers, find_names, find_addresses):
+            line = self._replace(line, find(line if line.isascii() else line.translate(DIGITS)))
+        return line
+
+    def _replace(self, line: str, found: Iterable[Found]) -> str:
+        """Put a placeholder in every place."""
         parts, position = [], 0
-        for match in PATTERN.finditer(plain):
-            if match.lastgroup != "uuid" and not inside_word(plain, match):
-                parts += [line[position : match.start()], self._placeholder(match)]
-                position = match.end()
+        for start, end, kind, value in found:
+            parts += [line[position:start], self._placeholder(kind, value)]
+            position = end
         return "".join([*parts, line[position:]])
 
-    def _placeholder(self, match: re.Match[str]) -> str:
-        """The placeholder for a match. Two ways to write the same number share one."""
-        kind, value = match.lastgroup, match.group()
-        if kind == "email":
-            value = value.lower()
-        elif kind == "pan":
-            value = re.sub(r"[ -]", "", value).upper()
-        else:
-            value = re.sub(r"\D", "", value)
-            if kind != "aadhaar":
-                kind = "phone"
-                value = re.sub(r"^(91|0)(?=\d{10}$)", "", value)
+    def _placeholder(self, kind: str, value: str) -> str:
+        """The placeholder for a value. A number is the same with and without the country code."""
+        if kind == "phone":
+            value = re.sub(r"^(91|0)(?=\d{10}$)", "", value)
         if (kind, value) not in self._placeholders:
             number = sum(known == kind for known, _ in self._placeholders) + 1
             self._placeholders[kind, value] = f"[{kind.upper()}_{number}]"
@@ -153,6 +150,25 @@ class Redactor:
                 return value if clean == str(value) else clean
             case _:
                 return value
+
+
+def find_patterns(line: str) -> Iterator[Found]:
+    """Numbers and addresses that have a form of their own. Two ways to write one are the same."""
+    if not TRIGGER.search(line):
+        return
+    for match in PATTERN.finditer(line):
+        kind, value = match.lastgroup, match.group()
+        if kind == "uuid" or inside_word(line, match):
+            continue
+        if kind == "email":
+            value = value.lower()
+        elif kind == "pan":
+            value = re.sub(r"[ -]", "", value).upper()
+        else:
+            value = re.sub(r"\D", "", value)
+            if kind != "aadhaar":
+                kind = "phone"
+        yield Found(*match.span(), kind, value)
 
 
 def inside_word(text: str, match: re.Match[str]) -> bool:

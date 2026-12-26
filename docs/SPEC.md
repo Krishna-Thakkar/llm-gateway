@@ -342,8 +342,8 @@ No wrong hit in 76 pairs is not proof that there will never be one. It means the
 
 **Hindi text**
 - Devanagari digits (०-९) are converted to 0-9 before matching, with positions kept so the right characters are replaced.
-- Spelled-out digits are caught in Hindi and Hinglish, such as "नौ आठ सात" and "nau aath saat".
-- Names and addresses that follow phrases like "मेरा नाम" and "मेरा पता" are redacted.
+- Spelled-out digits are caught in Hindi, Hinglish and English, such as "नौ आठ सात", "nau aath saat" and "double seven", when they hold at least ten digits in a row.
+- Names and addresses that follow phrases like "मेरा नाम", "mera pata" and "my name is" are redacted. A question after them stays.
 
 **Blocked topics.** Each team has a list of topics.
 - **First, the topic name.** If the message contains it, the request is blocked at once. Lists of related words are not used, because they would block harmless questions on nearby subjects.
@@ -359,6 +359,8 @@ No wrong hit in 76 pairs is not proof that there will never be one. It means the
 
 **Checks**
 - The mock provider records what it receives, and tests assert no raw PII reaches it in any role.
+- A Hindi message with a name, a spelled-out number and an address reaches the provider with placeholders and its question.
+- Hostile text of 50,000 characters is checked in less than half a second.
 - A search of the traces table, streams and container logs finds none of the test PII.
 - Blocked topics are refused when phrased indirectly, and normal questions on nearby subjects pass.
 - A mock that returns bad JSON once is repaired. One that returns bad JSON twice gives the error. Usage includes both calls.

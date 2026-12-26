@@ -203,6 +203,16 @@ The answer is written after the last byte. The search is the second and last Red
 | Blocked topics | After admission, only for teams that have topics | The topic name blocks at once. Otherwise a small model answers yes or no through the normal routing code, so it has fallback too |
 | JSON schema | On the response | The gateway validates the output itself. One repair attempt, then a clear error |
 
+**Personal data in words.** Three rules find what has no digits:
+
+- A run of number words, such as "nau aath double saat", counts when it holds at least ten digits. Words like "do" and "ek" have other meanings, but nobody writes ten of them in a row, so ordinary amounts and counting to ten stay.
+- A name is what follows "mera naam" or "my name is", up to the first word that cannot be part of a name. If that word comes at once, as in "my name is wrong on the bill", nothing is replaced.
+- An address is what follows "mera pata" or "my address is", up to the verb, the end of the sentence or the next thought. The question after it has to reach the model.
+
+A name without such a phrase is not found. That would need a model for names, which costs time on every request and is still wrong now and then.
+
+Every pattern has to read a text once. An early version searched the end of an address again from each space, and 50,000 spaces took it minutes. A test now holds this kind of input against a time limit.
+
 PII never comes back out. The placeholder stays in the response, so there is no mapping table to leak.
 
 A schema request is called upstream without streaming, even if the caller asked for a stream. The answer has to be complete before it can be checked.

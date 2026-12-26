@@ -144,7 +144,12 @@ All teams together can spend at most `PLATFORM_DAILY_BUDGET_INR` a day, which pr
 
 ## Guardrails and cache
 
-Personal data is replaced before a request leaves the gateway. A provider, a log and a trace see `[PHONE_1]` and never the number. The placeholder stays in the answer.
+Personal data is replaced before a request leaves the gateway. A provider, a log and a trace see `[PHONE_1]` and never the number. The placeholder stays in the answer. This also works for numbers in words, and for names and addresses that people give in Hindi, Hinglish or English:
+
+| Message | What the provider gets |
+|---|---|
+| मेरा नाम राहुल शर्मा है, नंबर नौ आठ सात छह पाँच चार तीन दो एक शून्य | मेरा नाम [NAME_1] है, नंबर [PHONE_1] |
+| mera pata 12 MG Road, Pune hai, order kahan hai? | mera pata [ADDRESS_1] hai, order kahan hai? |
 
 A team can have blocked topics. A message about one of them gets a `400` with code `blocked_topic`, also when it is asked indirectly:
 
@@ -232,7 +237,8 @@ make verify URL=https://your-domain
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
 | A trace of every request | Done. It keeps the last message and the answer after redaction, not the whole conversation | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
 | Admin UI with logins, overview, traces, teams, prompts, evals, playground and refund agent | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
-| Redaction of phone numbers, email, Aadhaar and PAN | Partial. Digits in Devanagari are covered. Spelled-out digits, names and addresses are not yet | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
+| Redaction of phone numbers, email, Aadhaar and PAN, also with digits in Devanagari | Done | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
+| Redaction of spelled-out numbers, names and addresses in Hindi, Hinglish and English | Partial. Names and addresses are found only after phrases such as "mera naam" and "my address is". Pairs such as "ninety eight" are not read as digits | [words.py](src/tomato/gateway/guardrails/words.py) | [test_pii_words.py](tests/unit/test_pii_words.py) |
 | Blocked topics per team | Done | [topics.py](src/tomato/gateway/guardrails/topics.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Validation and one repair of JSON schema answers | Done | [json_schema.py](src/tomato/gateway/guardrails/json_schema.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Semantic cache per team | Done | [cache/](src/tomato/gateway/cache) | [test_cache.py](tests/integration/test_cache.py), [test_meaning.py](tests/unit/test_meaning.py) |
