@@ -11,7 +11,7 @@ import { Area, Button, Checkbox, PageHeader, Pending, Select } from "../ui";
 type ModelList = { data: { id: string; owned_by: string }[] };
 
 /** The names that failure injection accepts. Without test hooks there is no such list. */
-async function loadProviders(): Promise<string[]> {
+export async function loadProviders(): Promise<string[]> {
   try {
     return (await api<{ providers: string[] }>("/api/eval/providers")).providers;
   } catch (error) {

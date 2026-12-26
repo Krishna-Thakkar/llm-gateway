@@ -57,7 +57,7 @@ export async function sendChat(
 }
 
 /** The JSON events of a stream. One event can arrive in several pieces. */
-async function* readEvents(response: Response) {
+export async function* readEvents(response: Response) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";
   while (true) {

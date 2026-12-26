@@ -20,6 +20,7 @@ import { OverviewPage } from "./pages/overview";
 import { PlaygroundPage } from "./pages/playground";
 import { PromptPage } from "./pages/prompt";
 import { PromptsPage } from "./pages/prompts";
+import { RefundsPage } from "./pages/refunds";
 import { TeamPage } from "./pages/team";
 import { TeamsPage } from "./pages/teams";
 import { TracePage } from "./pages/trace";
@@ -59,6 +60,7 @@ const PAGES = [
   { path: "/prompts", name: "Prompts" },
   { path: "/evals", name: "Evals" },
   { path: "/playground", name: "Playground" },
+  { path: "/refunds", name: "Refund agent" },
 ];
 
 /** The menu, which is a column on a laptop and a row on a phone. */
@@ -134,6 +136,7 @@ function App() {
             <Route path="evals" element={<EvalsPage />} />
             <Route path="evals/:id" element={<EvalRunPage />} />
             <Route path="playground" element={<PlaygroundPage />} />
+            <Route path="refunds" element={<RefundsPage />} />
             <Route path="*" element={<p>There is no page at this address.</p>} />
           </Routes>
         </main>
