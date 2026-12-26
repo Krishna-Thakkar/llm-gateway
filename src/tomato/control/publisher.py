@@ -2,10 +2,13 @@
 
 import asyncio
 import logging
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -25,6 +28,9 @@ from tomato.shared.tables import ApiKeyRow, ModelRow, PromptRow, TeamRow
 
 log = logging.getLogger(__name__)
 
+# The name of the lock in Postgres. Any number does, as long as nothing else uses it.
+PUBLISH_LOCK = 1
+
 
 class Publisher:
     """Writes config to Redis after a change, and all of it at regular times."""
@@ -36,23 +42,32 @@ class Publisher:
         self._sessions = sessions
         self._redis = redis
         self._providers = providers
-        # Without this, a full publish that read a key just before it was revoked could write it
-        # back just after.
-        self._lock = asyncio.Lock()
 
-    async def publish_team(self, team: TeamRow) -> None:
-        """Write one team's keys. They work from the moment this returns."""
-        async with self._lock:
+    @asynccontextmanager
+    async def _locked(self) -> AsyncIterator[AsyncSession]:
+        """A session for reading config that is written to Redis before the block ends.
+
+        Only one control plane at a time can be in here. Otherwise one that read a key just before
+        it was revoked could write it back just after.
+        """
+        async with self._sessions() as session, session.begin():
+            await session.execute(select(func.pg_advisory_xact_lock(PUBLISH_LOCK)))
+            yield session
+
+    async def publish_team(self, team_id: uuid.UUID) -> TeamRow:
+        """Write one team's keys as they are in the database now, and return the team.
+
+        They work, or stop working, from the moment this returns.
+        """
+        async with self._locked() as session:
+            team = await session.get_one(TeamRow, team_id)
             await self._write([team], [])
+        return team
 
     async def publish_prompt(self, name: str) -> PromptRow:
-        """Write one prompt as it is in the database now, and return it.
-
-        It is read here and not by the caller, so the older of two changes cannot be written last.
-        """
-        async with self._lock:
-            async with self._sessions() as session:
-                prompt = await session.scalar(select(PromptRow).where(PromptRow.name == name))
+        """Write one prompt as it is in the database now, and return it."""
+        async with self._locked() as session:
+            prompt = (await session.scalars(select(PromptRow).where(PromptRow.name == name))).one()
             await self._write([], [prompt])
         return prompt
 
@@ -67,14 +82,13 @@ class Publisher:
 
     async def publish_all(self) -> None:
         """Write the catalog, every team and every prompt."""
-        async with self._lock:
-            async with self._sessions() as session:
-                teams = list(await session.scalars(select(TeamRow)))
-                prompts = list(await session.scalars(select(PromptRow)))
-                models = await session.scalars(
-                    select(ModelRow).where(ModelRow.enabled, ModelRow.provider.in_(self._providers))
-                )
-                catalog = Catalog(models={row.name: to_model(row) for row in models})
+        async with self._locked() as session:
+            teams = list(await session.scalars(select(TeamRow)))
+            prompts = list(await session.scalars(select(PromptRow)))
+            models = await session.scalars(
+                select(ModelRow).where(ModelRow.enabled, ModelRow.provider.in_(self._providers))
+            )
+            catalog = Catalog(models={row.name: to_model(row) for row in models})
             await self._write(teams, prompts, catalog)
 
     async def run(self, interval_seconds: float) -> None:

@@ -139,7 +139,7 @@ async def create_key(request: Request, team_id: uuid.UUID, body: KeyInput) -> Ne
         team = await find_team(session, team_id)
         api_key = add_key(team, body.rpm)
         await session.commit()
-    await request.app.state.publisher.publish_team(team)
+    await request.app.state.publisher.publish_team(team_id)
     return NewKey(id=team.keys[-1].id, api_key=api_key)
 
 
@@ -149,20 +149,20 @@ async def update_key(
 ) -> TeamView:
     """Change the limit of a key."""
     async with request.app.state.sessions() as session:
-        team, key = await find_key(session, team_id, key_id)
+        key = await find_key(session, team_id, key_id)
         key.rpm = body.rpm
         await session.commit()
-    return await publish(request, team)
+    return await publish(request, team_id)
 
 
 @router.delete("/{team_id}/keys/{key_id}", dependencies=[Depends(admin_only)])
 async def revoke_key(request: Request, team_id: uuid.UUID, key_id: uuid.UUID) -> TeamView:
     """Stop a key. The row stays, so that old traces can still be explained."""
     async with request.app.state.sessions() as session:
-        team, key = await find_key(session, team_id, key_id)
+        key = await find_key(session, team_id, key_id)
         key.revoked_at = datetime.now(UTC)
         await session.commit()
-    return await publish(request, team)
+    return await publish(request, team_id)
 
 
 async def change_team(request: Request, team: TeamRow, body: TeamInput) -> TeamView:
@@ -181,23 +181,21 @@ async def change_team(request: Request, team: TeamRow, body: TeamInput) -> TeamV
     team.default_route = body.default_route
     async with request.app.state.sessions() as session:
         await save_team(session, team)
-    return await publish(request, team)
+    return await publish(request, team.id)
 
 
-async def publish(request: Request, team: TeamRow) -> TeamView:
+async def publish(request: Request, team_id: uuid.UUID) -> TeamView:
     """Tell the gateways about a saved change, and show the result."""
-    await request.app.state.publisher.publish_team(team)
-    return (await to_views(request, [team]))[0]
+    published = await request.app.state.publisher.publish_team(team_id)
+    return (await to_views(request, [published]))[0]
 
 
-async def find_key(
-    session: AsyncSession, team_id: uuid.UUID, key_id: uuid.UUID
-) -> tuple[TeamRow, ApiKeyRow]:
-    """A key and its team, or a 404."""
+async def find_key(session: AsyncSession, team_id: uuid.UUID, key_id: uuid.UUID) -> ApiKeyRow:
+    """A key of this team, or a 404."""
     team = await find_team(session, team_id)
     for key in team.keys:
         if key.id == key_id:
-            return team, key
+            return key
     raise ApiError(404, "This team has no such key", "not_found")
 
 

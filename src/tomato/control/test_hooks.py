@@ -41,7 +41,7 @@ async def create_test_team(request: Request) -> dict[str, str]:
     key = add_key(team, settings.test_team_rpm if options.rpm is None else options.rpm)
     async with request.app.state.sessions() as session:
         await save_team(session, team)
-    await request.app.state.publisher.publish_team(team)
+    await request.app.state.publisher.publish_team(team.id)
     return {"api_key": key}
 
 
