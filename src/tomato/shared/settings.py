@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr
@@ -78,6 +79,16 @@ class Settings(BaseSettings):
     # After this the request goes on, and its trace says that the check failed.
     topic_timeout_seconds: float = 2
     topic_verdicts_kept: int = 10_000
+
+    # The semantic cache. `make model` downloads the model.
+    embedding_model_dir: Path = Path("models/potion-multilingual-128M")
+    # Entries that are compared with a new question, nearest first.
+    cache_candidates: int = 5
+    # Answers kept for one scope. Above this, the one that ends first makes room.
+    cache_max_entries: int = 10_000
+    # Longer questions are rarely asked twice, and a long history is slow to hash.
+    cache_max_question_length: int = 2000
+    cache_max_prompt_tokens: int = 10_000
 
     max_requests_in_flight: int = 300
     max_body_bytes: int = 4_000_000

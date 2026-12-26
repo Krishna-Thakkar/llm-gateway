@@ -36,6 +36,11 @@ QUESTIONS = [
     "A customer says the box was open. What should I ask them first?",
     "Translate into Hindi: your order has been delivered.",
     "Explain cash on delivery to a new customer in two sentences.",
+    "How do I change my delivery address?",
+    "What are the steps to change my delivery address?",
+    "Refund kitne din mein milta hai?",
+    "मेरा ऑर्डर कहाँ है?",
+    "My number is 98765 43210. When does the courier call me?",
 ]
 
 
@@ -83,6 +88,8 @@ def ask(url: str, key: str, providers: list[str], number: int) -> str:
     response = httpx2.post(f"{url}/v1/chat/completions", json=body, headers=headers, timeout=130)
     if response.status_code != 200:
         return f"{response.status_code} {response.json()['error']['code']}"
+    if response.headers["x-tomato-cache"] == "hit":
+        return "the cache"
     return response.headers["x-tomato-model"]
 
 

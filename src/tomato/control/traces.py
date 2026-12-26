@@ -14,7 +14,7 @@ from tomato.shared.trace import Trace
 
 router = APIRouter(prefix="/api/traces", tags=["traces"], dependencies=[Depends(current_user)])
 
-Outcome = Literal["ok", "error", "refused", "fallback"]
+Outcome = Literal["ok", "error", "refused", "fallback", "cached"]
 
 # The platform failed: no answer, or only half of one. A caller's mistake is not counted here.
 FAILED = or_(TraceRow.status >= 500, TraceRow.error_code == "stream_interrupted")
@@ -26,6 +26,7 @@ OUTCOMES: dict[Outcome, ColumnElement[bool]] = {
     "error": FAILED,
     "refused": REFUSED,
     "fallback": TraceRow.fallback,
+    "cached": TraceRow.cache == "hit",
 }
 
 

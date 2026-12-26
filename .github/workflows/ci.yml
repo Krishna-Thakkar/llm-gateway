@@ -18,6 +18,10 @@ jobs:
         with: { node-version: 24 }
       - uses: pnpm/action-setup@v6.1.1
         with: { package_json_file: web/package.json }
+      - uses: actions/cache@v6.1.0
+        with:
+          path: models
+          key: ${{ hashFiles('src/tomato/gateway/cache/download.py') }}
       - run: make lint
       - run: make test
 

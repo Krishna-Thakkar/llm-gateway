@@ -8,7 +8,6 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from importlib.resources import files
 from typing import Literal
 
 import orjson
@@ -16,6 +15,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from tomato.shared.config import BREAKERS_KEY
+from tomato.shared.redis import load_script
 from tomato.shared.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -44,8 +44,7 @@ class Breakers:
         self._redis = redis
         self._settings = settings
         self._states: dict[str, State] = {}
-        script = files(__package__).joinpath("breaker.lua").read_text()
-        self._record = redis.register_script(script)
+        self._record = load_script(redis, __package__, "breaker.lua")
 
     def state(self, name: str) -> State:
         """The state of one breaker."""

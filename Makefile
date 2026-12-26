@@ -1,4 +1,4 @@
-.PHONY: dev stop test-stores test lint types seed verify
+.PHONY: dev stop model test-stores test lint types seed verify
 DEV = POSTGRES_PASSWORD=dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
@@ -8,10 +8,13 @@ dev: ## Start everything on http://localhost:8080 with mock providers
 stop: ## Stop what `make dev` started
 	$(DEV) down
 
+model: ## The embedding model of the semantic cache, about 530 MB, once
+	uv run --locked python src/tomato/gateway/cache/download.py models/potion-multilingual-128M
+
 test-stores: ## Throwaway Redis and Postgres for the tests
 	docker compose -f deploy/compose.test.yml up --detach --wait --quiet-pull
 
-test: test-stores ## Unit, integration and contract tests
+test: model test-stores ## Unit, integration and contract tests
 	uv run --locked pytest -q
 
 lint: ## Python and TypeScript checks

@@ -50,6 +50,9 @@ class TeamRow(Base):
     monthly_token_budget: Mapped[int | None] = mapped_column(BigInteger)
     monthly_budget_micro_inr: Mapped[int | None] = mapped_column(BigInteger)
     blocked_topics: Mapped[list[str]] = mapped_column(default=list)
+    cache_enabled: Mapped[bool]
+    cache_threshold: Mapped[float]
+    cache_ttl_seconds: Mapped[int]
     # Name of the route for unknown model names.
     default_route: Mapped[str]
     # Created by an automated test. There can be hundreds, so the UI shows them apart.
@@ -154,6 +157,10 @@ class TraceRow(Base):
     redacted: Mapped[list[str]]
     topic_check: Mapped[str | None]
     repaired: Mapped[bool]
+    cache: Mapped[str | None]
+    cache_similarity: Mapped[float | None]
+    cache_trace_id: Mapped[str | None]
+    saved_micro_inr: Mapped[int] = mapped_column(BigInteger)
     route: Mapped[str | None]
     policy: Mapped[str | None]
     provider: Mapped[str | None]

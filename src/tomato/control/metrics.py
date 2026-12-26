@@ -30,6 +30,9 @@ RANGES: dict[Range, tuple[timedelta, timedelta]] = {
 MAX_ROWS = 10
 
 ANSWERED = TraceRow.status == 200
+HIT = TraceRow.cache == "hit"
+# Requests that skipped the cache could not have hit, so they do not lower the hit rate.
+LOOKED_UP = TraceRow.cache.in_(["hit", "miss"])
 
 
 class Percentiles(BaseModel):
@@ -56,6 +59,8 @@ class TeamSpend(BaseModel):
     team_id: uuid.UUID | None
     name: str
     requests: int
+    cache_hits: int
+    cache_lookups: int
     cost_micro_inr: int
 
 
@@ -85,6 +90,10 @@ class Overview(BaseModel):
     refused: int
     answered: int
     fallbacks: int
+    cache_hits: int
+    cache_lookups: int
+    # What the cached answers cost when they were new.
+    saved_micro_inr: int
     tokens: int
     cost_micro_inr: int
     total: Percentiles
@@ -156,30 +165,24 @@ async def read_totals(session: AsyncSession, since: datetime) -> dict[str, Any]:
         count_if(REFUSED).label("refused"),
         count_if(ANSWERED).label("answered"),
         count_if(TraceRow.fallback).label("fallbacks"),
-        func.coalesce(func.sum(TraceRow.prompt_tokens + TraceRow.completion_tokens), 0),
-        func.coalesce(func.sum(TraceRow.cost_micro_inr), 0),
-        percentile(0.5, TraceRow.total_ms),
-        percentile(0.95, TraceRow.total_ms),
-        percentile(0.5, TraceRow.first_token_ms),
-        percentile(0.95, TraceRow.first_token_ms),
-        percentile(0.5, TraceRow.overhead_ms),
-        percentile(0.95, TraceRow.overhead_ms),
+        count_if(HIT).label("cache_hits"),
+        count_if(LOOKED_UP).label("cache_lookups"),
+        func.coalesce(func.sum(TraceRow.saved_micro_inr), 0).label("saved_micro_inr"),
+        func.coalesce(func.sum(TraceRow.prompt_tokens + TraceRow.completion_tokens), 0).label(
+            "tokens"
+        ),
+        func.coalesce(func.sum(TraceRow.cost_micro_inr), 0).label("cost_micro_inr"),
+        percentile(0.5, TraceRow.total_ms).label("total_p50"),
+        percentile(0.95, TraceRow.total_ms).label("total_p95"),
+        percentile(0.5, TraceRow.first_token_ms).label("first_token_p50"),
+        percentile(0.95, TraceRow.first_token_ms).label("first_token_p95"),
+        percentile(0.5, TraceRow.overhead_ms).label("overhead_p50"),
+        percentile(0.95, TraceRow.overhead_ms).label("overhead_p95"),
     ).where(TraceRow.created_at >= since)
-    requests, errors, refused, answered, fallbacks, tokens, cost, *times = (
-        await session.execute(query)
-    ).one()
-    return {
-        "requests": requests,
-        "errors": errors,
-        "refused": refused,
-        "answered": answered,
-        "fallbacks": fallbacks,
-        "tokens": tokens,
-        "cost_micro_inr": int(cost),
-        "total": Percentiles(p50=times[0], p95=times[1]),
-        "first_token": Percentiles(p50=times[2], p95=times[3]),
-        "overhead": Percentiles(p50=times[4], p95=times[5]),
-    }
+    row = (await session.execute(query)).mappings().one()
+    names = ("total", "first_token", "overhead")
+    times = {name: Percentiles(p50=row[f"{name}_p50"], p95=row[f"{name}_p95"]) for name in names}
+    return dict(row) | times
 
 
 async def read_series(session: AsyncSession, since: datetime, step: timedelta) -> list[Point]:
@@ -211,7 +214,14 @@ async def read_teams(session: AsyncSession, since: datetime) -> list[TeamSpend]:
     name = case((TeamRow.is_test, "Test teams"), else_=TeamRow.name).label("name")
     cost = func.sum(TraceRow.cost_micro_inr).label("cost_micro_inr")
     query = (
-        select(team_id, name, func.count().label("requests"), cost)
+        select(
+            team_id,
+            name,
+            func.count().label("requests"),
+            count_if(HIT).label("cache_hits"),
+            count_if(LOOKED_UP).label("cache_lookups"),
+            cost,
+        )
         .join(TeamRow, TeamRow.id == TraceRow.team_id)
         .where(TraceRow.created_at >= since)
         .group_by(team_id, name)

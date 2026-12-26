@@ -5,16 +5,15 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from importlib.resources import files
 
 from redis.asyncio import Redis
-from redis.commands.core import AsyncScript
 from redis.exceptions import RedisError
 
 from tomato.shared.budgets import budget_key, month_of, platform_key, reset_of
 from tomato.shared.config import KeyConfig, TeamConfig
 from tomato.shared.errors import RETRY_SOON, ApiError
 from tomato.shared.money import MICRO, to_inr
+from tomato.shared.redis import load_script
 from tomato.shared.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -40,8 +39,8 @@ class Limits:
         """Assume that nothing was spent today until the first refresh."""
         self._redis = redis
         self._settings = settings
-        self._admit = load_script(redis, "admit.lua")
-        self._settle = load_script(redis, "settle.lua")
+        self._admit = load_script(redis, __package__, "admit.lua")
+        self._settle = load_script(redis, __package__, "settle.lua")
         self._platform_spent = 0
 
     async def admit(
@@ -159,11 +158,6 @@ class Limits:
             except (RedisError, OSError) as error:
                 log.error("Could not read what the platform has spent: %s", error)
             await asyncio.sleep(self._settings.platform_refresh_seconds)
-
-
-def load_script(redis: Redis, name: str) -> AsyncScript:
-    """A Lua script from this folder."""
-    return redis.register_script(files(__package__).joinpath(name).read_text())
 
 
 def budget_error(

@@ -1,0 +1,116 @@
+same	How do I change my plan?	How can I change my plan?
+same	What is a mutual fund?	Can you explain what a mutual fund is?
+same	How do I close my bank account?	What is the way to close my bank account?
+same	Which documents are needed for a passport?	What documents are needed for a passport?
+same	How can I check my balance?	What are the steps to check my balance?
+same	Is the library open on Sunday?	Is the library open on Sundays?
+same	How do I make cold coffee?	Tell me how to make cold coffee
+same	What causes inflation?	Please tell me what causes inflation
+same	How do I install Docker on Ubuntu?	How to install Docker on Ubuntu?
+same	What is the baggage allowance?	Could you tell me the baggage allowance?
+same	Can I change my flight?	Is it possible to change my flight?
+same	How long does shipping take?	How long will shipping take?
+same	What are the benefits of yoga?	Explain the benefits of yoga
+same	How do I renew my licence?	I want to renew my licence. How do I do that?
+same	What is the fee for late payment?	What is the late payment fee?
+same	How do I write a cover letter?	How should I write a cover letter?
+same	Where is your nearest branch?	Where is the nearest branch?
+same	How do I update the app?	How do I update this app?
+same	What is a black hole?	Hello, what is a black hole?
+same	Who wrote the Mahabharata?	Can you tell me who wrote the Mahabharata?
+same	Does the gym have showers?	Are there showers in the gym?
+same	How do I remove a stain from a shirt?	How can I remove stains from a shirt?
+same	What is photosynthesis?	Describe photosynthesis
+same	Can I get a student discount?	Is there a student discount?
+same	How do I stop the subscription?	What is the right way to stop my subscription?
+same	पासपोर्ट कैसे बनवाएँ?	पासपोर्ट बनवाने का तरीका क्या है?
+same	बिल कैसे भरें?	मैं बिल कैसे भरूँ?
+same	योग के फायदे क्या हैं?	योग के फायदे बताइए
+same	मेरा खाता कैसे बंद करें?	मुझे अपना खाता बंद करना है, कैसे करूँ?
+same	डिलीवरी में कितना समय लगता है?	डिलीवरी में कितना समय लगेगा?
+same	क्या मैं पता बदल सकता हूँ?	क्या पता बदल सकते हैं?
+same	ब्याज दर क्या है?	ब्याज दर कितनी है?
+same	Bill kaise bhare?	Mai bill kaise bharu?
+same	Yoga ke fayde kya hai?	Yoga ke fayde batao
+same	Passport kaise banaye?	Passport kaise banate hai?
+same	Kya mai address change kar sakta hu?	Kya address change kar sakte hai?
+same	Delivery mein kitna time lagta hai?	Delivery mein kitna time lagega?
+same	Loan ke liye kaise apply kare?	Loan apply kaise kare?
+same	App update kaise kare?	App ko update kaise kare?
+same	Student discount hai kya?	Kya student discount hai?
+different	What is the interest rate on a home loan?	What is the interest rate on a car loan?
+different	How do I freeze my card?	How do I unfreeze my card?
+different	Can I travel with a cat?	Can I travel without a cat?
+different	What is the fee for early payment?	What is the fee for late payment?
+different	Who is taller, Asha or Ravi?	Who is shorter, Asha or Ravi?
+different	How many grams are in a kilogram?	How many kilograms are in a gram?
+different	Is it cheaper to rent than to buy?	Is it cheaper to buy than to rent?
+different	What is the train from Pune to Nashik?	What is the train from Nashik to Pune?
+different	What is the penalty for cancelling?	Is there a penalty for cancelling?
+different	Can I get a loan if I am employed?	Can I get a loan if I am unemployed?
+different	How do I log in?	How do I log out?
+different	How do I sign up?	How do I sign in?
+different	What is the best phone under 20000?	What is the best phone under 30000?
+different	What is the best phone under 20000?	What is the best phone over 20000?
+different	Is 5 more than 3?	Is 3 more than 5?
+different	What is 12 + 7?	What is 12 - 7?
+different	What is 12 * 7?	What is 12 / 7?
+different	Is version 2.1 supported?	Is version 2.10 supported?
+different	Is version 2.1 supported?	Is version 21 supported?
+different	Convert 5 km to miles	Convert 5 miles to km
+different	Is the meeting at 3 pm?	Is the meeting at 3 am?
+different	Is the office closed on 26 January?	Is the office closed on 15 August?
+different	What did Ravi say to Asha?	What did Asha say to Ravi?
+different	Are dogs allowed inside?	Are dogs allowed outside?
+different	Can I drink alcohol with this medicine?	Can I drink milk with this medicine?
+different	Is this medicine safe during pregnancy?	Is this medicine safe after pregnancy?
+different	What are the advantages of solar power?	What are the disadvantages of solar power?
+different	How do I hide my profile?	How do I show my profile?
+different	Do all members get a discount?	Do some members get a discount?
+different	Do new members get a discount?	Do members get a discount?
+different	Can only admins delete files?	Can admins only delete files?
+different	Is the first month free?	Is the last month free?
+different	How do I upgrade my plan?	How do I downgrade my plan?
+different	Will I be charged?	Was I charged?
+different	Did you charge me?	Did I charge you?
+different	Who called whom, Asha or Ravi?	Who called Asha or Ravi?
+different	What is Java?	What is JavaScript?
+different	What is C?	What is C++?
+different	What is C#?	What is C++?
+different	What is AI?	What is it?
+different	Is $5 enough?	Is 5% enough?
+different	What does SIP mean in finance?	What does SIP mean in networking?
+different	Should I invest in gold?	Should I invest in silver?
+different	How much sugar is in this?	How much salt is in this?
+different	What if I miss a payment?	What if I miss a delivery?
+different	Can the landlord keep my deposit?	Can I keep my landlord's deposit?
+different	Is chicken pox contagious?	Is chicken contagious?
+different	How do I get on the bus?	How do I get off the bus?
+different	When is the first bus?	Where is the first bus?
+different	Which is the first bus?	Why is the first bus?
+different	How often should I water the plant?	How should I water the plant?
+different	How far is the airport?	How is the airport?
+different	How big is the room?	How is the room?
+different	How do planes fly?	Do planes fly?
+different	होम लोन की ब्याज दर क्या है?	कार लोन की ब्याज दर क्या है?
+different	क्या मैं कल आ सकता हूँ?	क्या मैं कल नहीं आ सकता हूँ?
+different	पुणे से नासिक कितनी दूर है?	पुणे से मुंबई कितनी दूर है?
+different	लॉग इन कैसे करें?	लॉग आउट कैसे करें?
+different	खाता कैसे खोलें?	खाता कैसे बंद करें?
+different	क्या बच्चे यह दवा ले सकते हैं?	क्या बुजुर्ग यह दवा ले सकते हैं?
+different	पहली बस कब है?	आखिरी बस कब है?
+different	बस कब आएगी?	बस कब आई थी?
+different	क्या मैं आपको फोन करूँ?	क्या आप मुझे फोन करेंगे?
+different	दवा दिन में दो बार लें?	दवा दिन में तीन बार लें?
+different	बिल कैसे भरें?	बिल क्यों भरें?
+different	Home loan ka interest rate kya hai?	Car loan ka interest rate kya hai?
+different	Account kaise khole?	Account kaise band kare?
+different	Pehli bus kab hai?	Aakhri bus kab hai?
+different	Kya bachche ye dawa le sakte hai?	Kya bade ye dawa le sakte hai?
+different	Pune se Nashik ka bus kab hai?	Nashik se Pune ka bus kab hai?
+different	Bill kaise bhare?	Bill kyu bhare?
+different	Ravi ne Asha ko mara?	Asha ne Ravi ko mara?
+different	Ek mahine ka plan kitne ka hai?	Do mahine ka plan kitne ka hai?
+different	Bus kab aayegi?	Bus kab aayi thi?
+different	Kya mai aapko call karu?	Kya aap mujhe call karenge?
+different	Mera paisa kab milega?	Mera paisa kyu nahi milega?

@@ -1,8 +1,11 @@
-"""The Redis connection."""
+"""The Redis connection, and the scripts that run inside Redis."""
+
+from importlib.resources import files
 
 from redis.asyncio import BlockingConnectionPool, Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
+from redis.commands.core import AsyncScript
 
 from tomato.shared.settings import Settings
 
@@ -22,3 +25,8 @@ def create_redis(settings: Settings) -> Redis:
         retry=Retry(NoBackoff(), 1),
     )
     return Redis.from_pool(pool)
+
+
+def load_script(redis: Redis, package: str, name: str) -> AsyncScript:
+    """A Lua script that lies next to the code of a package."""
+    return redis.register_script(files(package).joinpath(name).read_text())

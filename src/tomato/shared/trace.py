@@ -23,6 +23,7 @@ Text = Annotated[str, clean(MAX_TEXT_LENGTH)]
 
 
 TopicCheck = Literal["passed", "blocked", "failed"]
+CacheResult = Literal["hit", "miss", "skip"]
 
 
 class TraceAttempt(BaseModel):
@@ -59,10 +60,16 @@ class Trace(BaseModel):
     topic_check: TopicCheck | None = None
     # Whether a model was asked to correct an answer that did not match the JSON schema.
     repaired: bool = False
+    # Skipped means that the answer must not come from the cache. Empty if it never got that far.
+    cache: CacheResult | None = None
+    # For a hit: how similar the earlier question was, which request that was, and what it cost.
+    cache_similarity: float | None = None
+    cache_trace_id: str | None = None
+    saved_micro_inr: int = 0
     # The route that decided the order of the models, and its policy at that time.
     route: str | None = None
     policy: str | None = None
-    # Who answered. Empty if nobody did.
+    # Who answered. Empty if nobody did, or if the answer came from the cache.
     provider: str | None = None
     model: str | None = None
     fallback: bool = False

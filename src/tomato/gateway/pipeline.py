@@ -14,10 +14,11 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
+from tomato.gateway.cache.semantic import CachedAnswer
 from tomato.gateway.config_store import ConfigStore
 from tomato.gateway.guardrails.json_schema import create_validator, find_problems, repair_request
 from tomato.gateway.limits.limits import NO_RETRY
-from tomato.gateway.messages import last_question, summary
+from tomato.gateway.messages import last_question, summary, text_of
 from tomato.gateway.providers.base import ProviderError
 from tomato.gateway.record import RequestRecord
 from tomato.gateway.requests import parse_request, read_body
@@ -108,6 +109,10 @@ class ChatCompletions:
             request.state.headers |= record.admission.headers
         if record.key.team.blocked_topics:
             await self._check_topics(state, chat, record, failing)
+        await self._search_cache(request, chat, record, expected.prompt_tokens)
+        if record.hit:
+            await self._send(request, chat, record, record.hit, send)
+            return
         call = Call(chat, models, record.key.team.id, expected.prompt_tokens, failing)
         try:
             if validator:
@@ -117,7 +122,30 @@ class ChatCompletions:
                 answer = await state.executor.run(call)
         except ProviderError as error:
             raise final_error(error, record.attempts) from error
-        await self._send(request, record, answer, send)
+        await self._send(request, chat, record, answer, send)
+
+    async def _search_cache(
+        self, request: Request, chat: dict[str, Any], record: RequestRecord, prompt_tokens: int
+    ) -> None:
+        """Look for the answer to the same question, unless this request must not be mixed up.
+
+        Two customers' messages can become the same once their phone numbers are replaced.
+        """
+        team, cache = record.key.team, request.app.state.cache
+        control = request.headers.get("cache-control", "").lower()
+        if (
+            team.cache_enabled
+            and not record.redactor.kinds
+            and "x-tomato-chaos" not in request.headers
+            and "no-cache" not in control
+            and "no-store" not in control
+        ):
+            record.question = cache.question(team.id, chat, prompt_tokens)
+        if record.question:
+            record.hit = await cache.find(record.question, team.cache_threshold)
+            record.cache = "hit" if record.hit else "miss"
+        else:
+            record.cache = "skip"
 
     async def _check_topics(
         self, state: State, chat: dict[str, Any], record: RequestRecord, failing: str | None
@@ -174,6 +202,16 @@ class ChatCompletions:
             # Not awaited, because a caller who leaves would cancel it.
             state.background.start(state.limits.settle(record.admission, **used))
         state.traces.add(trace)
+        if record.reusable:
+            answer = CachedAnswer(
+                text=text_of(record.answer["content"]),
+                provider=record.answered_by.provider,
+                model=record.answered_by.name,
+                cost_micro_inr=trace.cost_micro_inr,
+                trace_id=record.trace_id,
+            )
+            seconds = record.key.team.cache_ttl_seconds
+            state.background.start(state.cache.keep(record.question, answer, seconds))
         if record.topic_call:
             check = record.topic_check_trace(self._settings.inr_per_usd)
             charging = state.limits.charge(
@@ -183,24 +221,33 @@ class ChatCompletions:
             state.traces.add(check)
 
     async def _send(
-        self, request: Request, record: RequestRecord, answer: Answer, send: Send
+        self,
+        request: Request,
+        chat: dict[str, Any],
+        record: RequestRecord,
+        answer: Answer | CachedAnswer,
+        send: Send,
     ) -> None:
         """Send an answer in the form that the caller asked for."""
-        model, content = answer.model, answer.content
-        record.begin_answer(model)
+        if isinstance(answer, CachedAnswer):
+            provider, model, content = answer.provider, answer.model, answer.to_completion()
+            record.begin_answer(None)
+        else:
+            provider, model, content = answer.model.provider, answer.model.name, answer.content
+            record.begin_answer(answer.model)
         head = {
             "id": f"chatcmpl-{record.trace_id}",
             "created": int(time.time()),
-            "model": model.name,
+            "model": model,
         }
         headers = request.state.headers | {
-            "x-tomato-provider": model.provider,
-            "x-tomato-model": model.name,
+            "x-tomato-provider": provider,
+            "x-tomato-model": model,
             "x-tomato-fallback": "true" if record.fallback else "false",
+            "x-tomato-cache": record.cache,
             "x-tomato-overhead-ms": f"{record.overhead_ms:.1f}",
         }
-        call = record.calls[-1]
-        include_usage = bool((call.request.get("stream_options") or {}).get("include_usage"))
+        include_usage = bool((chat.get("stream_options") or {}).get("include_usage"))
         if isinstance(content, ProviderStream):
             # A caller who leaves early is no sign of a failing provider.
             complete = True
@@ -208,12 +255,14 @@ class ChatCompletions:
                 async with aclosing(content) as stream:
                     complete = await send_stream(send, stream, head, headers, include_usage)
             finally:
-                request.app.state.executor.finish_stream(call, content, complete)
+                request.app.state.executor.finish_stream(record.calls[-1], content, complete)
                 record.answer = content.message
+                record.finish_reason = content.finish_reason
             if not complete:
                 record.error_code = STREAM_INTERRUPTED
         else:
-            record.answer = content["choices"][0]["message"]
+            [choice] = content["choices"]
+            record.answer, record.finish_reason = choice["message"], choice["finish_reason"]
             body = {"choices": content["choices"], "usage": record.usage.to_openai()}
             if record.stream:
                 await send_stream(send, replay(body), head, headers, include_usage)

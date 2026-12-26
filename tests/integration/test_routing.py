@@ -24,7 +24,7 @@ def new_chat(gateway_url: str, new_key: Callable[..., str], mock_providers: Mock
 
         def send(chaos: str = "", no_fallback: bool = False, **body: object) -> httpx2.Response:
             """Send a request to gpt-6-luna, unless another model is given."""
-            headers = {"authorization": f"Bearer {key}"}
+            headers = {"authorization": f"Bearer {key}", "cache-control": "no-cache"}
             if chaos:
                 headers["x-tomato-chaos"] = f"fail-provider={chaos}"
             if no_fallback:

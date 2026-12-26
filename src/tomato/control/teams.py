@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tomato.control.login import admin_only, current_user
 from tomato.shared.budgets import budget_key
+from tomato.shared.config import CACHE_THRESHOLD, CACHE_TTL_SECONDS
 from tomato.shared.errors import ApiError
 from tomato.shared.ids import hash_key, new_api_key
 from tomato.shared.money import MICRO, to_inr
@@ -38,6 +39,9 @@ class TeamInput(BaseModel):
     monthly_budget_inr: Rupees | None
     monthly_token_budget: int | None = Field(ge=0, le=10**15)
     blocked_topics: Topics
+    cache_enabled: bool = True
+    cache_threshold: float = Field(CACHE_THRESHOLD, ge=0.5, le=1)
+    cache_ttl_seconds: int = Field(CACHE_TTL_SECONDS, ge=1, le=30 * 24 * 3600)
     default_route: str
 
 
@@ -89,6 +93,9 @@ class TeamView(BaseModel):
     monthly_budget_inr: str | None
     monthly_token_budget: int | None
     blocked_topics: list[str]
+    cache_enabled: bool
+    cache_threshold: float
+    cache_ttl_seconds: int
     default_route: str
     routes: list[RouteView]
     keys: list[KeyView]
@@ -168,6 +175,9 @@ async def change_team(request: Request, team: TeamRow, body: TeamInput) -> TeamV
     team.monthly_budget_micro_inr = None if budget is None else int(budget * MICRO)
     team.monthly_token_budget = body.monthly_token_budget
     team.blocked_topics = body.blocked_topics
+    team.cache_enabled = body.cache_enabled
+    team.cache_threshold = body.cache_threshold
+    team.cache_ttl_seconds = body.cache_ttl_seconds
     team.default_route = body.default_route
     async with request.app.state.sessions() as session:
         await save_team(session, team)
@@ -217,6 +227,9 @@ async def to_views(request: Request, teams: list[TeamRow]) -> list[TeamView]:
             else to_inr(team.monthly_budget_micro_inr),
             monthly_token_budget=team.monthly_token_budget,
             blocked_topics=team.blocked_topics,
+            cache_enabled=team.cache_enabled,
+            cache_threshold=team.cache_threshold,
+            cache_ttl_seconds=team.cache_ttl_seconds,
             default_route=team.default_route,
             routes=[RouteView.model_validate(route, from_attributes=True) for route in team.routes],
             keys=[KeyView.model_validate(key, from_attributes=True) for key in team.keys],
@@ -231,6 +244,9 @@ def new_team(name: str) -> TeamRow:
     return TeamRow(
         name=name,
         blocked_topics=[],
+        cache_enabled=True,
+        cache_threshold=CACHE_THRESHOLD,
+        cache_ttl_seconds=CACHE_TTL_SECONDS,
         default_route="cheapest",
         is_test=False,
         routes=[RouteRow(name=policy, policy=policy, candidates=[]) for policy in POLICIES],

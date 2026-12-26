@@ -33,6 +33,7 @@ class ProviderStream:
         self._text: list[str] = []
         self._calls: dict[int, dict[str, str]] = {}
         self._finished = False
+        self.finish_reason: str | None = None
 
     async def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
         """Yield every chunk from the beginning, and remember what they say."""
@@ -49,6 +50,7 @@ class ProviderStream:
         # Some providers repeat the usage so far. The last value is the right one.
         self._reported = chunk.get("usage") or self._reported
         for choice in chunk.get("choices") or []:
+            self.finish_reason = choice.get("finish_reason") or self.finish_reason
             delta = choice.get("delta") or {}
             self._text.append(delta.get("content") or "")
             for part in delta.get("tool_calls") or []:

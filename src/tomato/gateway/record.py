@@ -6,14 +6,15 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
+from tomato.gateway.cache.semantic import CachedAnswer, Question
 from tomato.gateway.guardrails.pii import Redactor
 from tomato.gateway.limits.limits import Admission
-from tomato.gateway.messages import summary
+from tomato.gateway.messages import summary, text_of
 from tomato.gateway.routing.executor import Attempt, Call
 from tomato.gateway.usage import Usage, cost_micro_inr
 from tomato.shared.config import PLATFORM_TEAM, KeyConfig, Model, Route
 from tomato.shared.ids import new_trace_id
-from tomato.shared.trace import TopicCheck, Trace, TraceAttempt
+from tomato.shared.trace import CacheResult, TopicCheck, Trace, TraceAttempt
 
 # Known from nginx. No caller ever sees it.
 CALLER_LEFT = 499
@@ -36,6 +37,8 @@ class RequestRecord:
     input: str | None = None
     # The answer, or the part of it that arrived.
     answer: dict[str, Any] | None = None
+    # Why the provider stopped, such as `stop` or `length`.
+    finish_reason: str | None = None
     stream: bool = False
     route: Route | None = None
     first_choice: str | None = None
@@ -45,6 +48,10 @@ class RequestRecord:
     topic_call: Call | None = None
     topic_check: TopicCheck | None = None
     repaired: bool = False
+    cache: CacheResult | None = None
+    # Set if the answer may come from the cache, or be kept in it.
+    question: Question | None = None
+    hit: CachedAnswer | None = None
     admission: Admission | None = None
     answered_by: Model | None = None
     answer_began: float | None = None
@@ -87,8 +94,22 @@ class RequestRecord:
         waited = sum(call.waited_seconds for call in calls)
         return (end - self.started - waited) * 1000
 
-    def begin_answer(self, model: Model) -> None:
-        """Note who answers, and when the caller gets the first part of it."""
+    @property
+    def reusable(self) -> bool:
+        """Whether the answer may be kept for the next caller: it is new, whole and plain text."""
+        return (
+            self.question is not None
+            and self.hit is None
+            and self.status == 200
+            and self.error_code is None
+            and self.finish_reason == "stop"
+            and not self.answer.get("tool_calls")
+            and bool(text_of(self.answer.get("content")))
+            and not self.redactor.kinds
+        )
+
+    def begin_answer(self, model: Model | None) -> None:
+        """Note who answers, and when the caller gets the first part. The cache is no model."""
         self.answered_by = model
         self.answer_began = time.perf_counter()
 
@@ -123,6 +144,10 @@ class RequestRecord:
             redacted=sorted(self.redactor.kinds),
             topic_check=self.topic_check,
             repaired=self.repaired,
+            cache=self.cache,
+            cache_similarity=self.hit and self.hit.similarity,
+            cache_trace_id=self.hit and self.hit.trace_id,
+            saved_micro_inr=self.hit.cost_micro_inr if self.hit else 0,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
             cached_tokens=usage.cached_tokens,

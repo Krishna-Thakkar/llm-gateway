@@ -25,7 +25,7 @@ class Team:
         """Use a key that was just created."""
         self.url = f"{gateway_url}/v1"
         self.key = key
-        self.headers = {"authorization": f"Bearer {key}"}
+        self.headers = {"authorization": f"Bearer {key}", "cache-control": "no-cache"}
 
     def chat(self, chaos: str = "", **body: object) -> httpx2.Response:
         """Send a request to gpt-6-luna, unless another model is given."""

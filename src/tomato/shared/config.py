@@ -14,6 +14,10 @@ CHANGED_CHANNEL = "cfg:changed"
 # A hash with the state of every circuit breaker. The gateways write it.
 BREAKERS_KEY = "breakers"
 
+# What a new team starts with. `scripts/calibrate_cache.py` measures what a threshold does.
+CACHE_THRESHOLD = 0.7
+CACHE_TTL_SECONDS = 3600
+
 
 def api_key_key(key_hash: str) -> str:
     """Redis key of an API key's config."""
@@ -89,6 +93,10 @@ class TeamConfig(BaseModel):
     monthly_token_budget: int | None = None
     monthly_budget_micro_inr: int | None = None
     blocked_topics: list[str] = []
+    cache_enabled: bool = True
+    # How similar two questions must be before their meaning is compared, from 0 to 1.
+    cache_threshold: float = CACHE_THRESHOLD
+    cache_ttl_seconds: int = CACHE_TTL_SECONDS
     default_route: str
     routes: dict[str, Route] = Field(default_factory=dict)
 

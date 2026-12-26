@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from tomato.gateway.background import Background
+from tomato.gateway.cache.embedder import Embedder
+from tomato.gateway.cache.semantic import SemanticCache
 from tomato.gateway.config_store import ConfigStore
 from tomato.gateway.guardrails.topics import TopicGuard
 from tomato.gateway.limits.limits import Limits
@@ -36,6 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         breakers = Breakers(redis, settings)
         latencies = Latencies(settings.latency_weight, settings.latency_idle_seconds)
         background = Background()
+        # Opening the model takes about half a second, so it happens once and before any request.
+        app.state.cache = SemanticCache(redis, Embedder(settings.embedding_model_dir), settings)
         app.state.config = ConfigStore(redis, settings.config_refresh_seconds)
         app.state.latencies = latencies
         app.state.limits = Limits(redis, settings)

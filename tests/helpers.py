@@ -62,9 +62,13 @@ class Client:
         self.headers = {"authorization": f"Bearer {key}"}
 
     def chat(self, headers: dict[str, str] | None = None, **body: object) -> httpx2.Response:
-        """Send one short message to gpt-6-luna, unless the body says otherwise."""
+        """Send one short message to gpt-6-luna, unless the body says otherwise.
+
+        Tests repeat themselves, so the answer is never cached unless a header allows it.
+        """
         body = {"model": "gpt-6-luna", "messages": [user("hello")]} | body
-        return httpx2.post(self.url, json=body, headers=self.headers | (headers or {}))
+        headers = self.headers | {"cache-control": "no-cache"} | (headers or {})
+        return httpx2.post(self.url, json=body, headers=headers)
 
 
 async def rows(condition: Any) -> list[Row]:  # noqa: ANN401

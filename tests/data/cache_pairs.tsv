@@ -1,0 +1,171 @@
+same	How long do I have to return a shirt?	What is the time limit for returning a shirt?
+same	How do I reset my password?	What are the steps to reset my password?
+same	Where is my order?	Can you tell me where my order is?
+same	What is the capital of France?	Tell me the capital city of France
+same	How can I cancel my order?	I want to cancel my order, how do I do it?
+same	What payment methods do you accept?	Which payment methods are accepted?
+same	Do you ship to Sri Lanka?	Is shipping to Sri Lanka available?
+same	How do I change my delivery address?	I need to change the delivery address, how can I do that?
+same	What are your opening hours?	When are you open?
+same	How do I track my package?	How can I track my package?
+same	Can I pay with UPI?	Is UPI accepted as a payment method?
+same	What is the warranty on this laptop?	How long is the warranty for this laptop?
+same	How do I contact customer support?	What is the way to contact customer support?
+same	Explain what a circuit breaker does	Can you explain what a circuit breaker does?
+same	Write a short poem about the monsoon	Please write a short poem about the monsoon
+same	What is machine learning?	Explain machine learning to me
+same	How do I delete my account?	I would like to delete my account, how?
+same	Why was my refund rejected?	What is the reason my refund was rejected?
+same	How do I apply a coupon code?	Where do I apply a coupon code?
+same	Is cash on delivery available?	Do you offer cash on delivery?
+same	What is the refund policy?	Can you explain the refund policy?
+same	How much does express delivery cost?	What is the cost of express delivery?
+same	How do I download my invoice?	Where can I download my invoice?
+same	Summarise the plot of Hamlet	Give me a summary of the plot of Hamlet
+same	What is the boiling point of water?	At what temperature does water boil?
+same	How do I make masala chai?	What is the recipe for masala chai?
+same	Does this phone support 5G?	Is 5G supported on this phone?
+same	How many days are in a leap year?	What is the number of days in a leap year?
+same	Can I exchange a damaged item?	Is it possible to exchange a damaged item?
+same	How do I update my phone number?	What are the steps to update my phone number?
+same	My package arrived damaged, what should I do?	What do I do if my package arrived damaged?
+same	Translate good morning to French	How do you say good morning in French?
+same	What is the difference between a list and a tuple in Python?	Explain the difference between a list and a tuple in Python
+same	How do I turn on dark mode?	How can I turn on dark mode?
+same	Recommend a good book on history	Can you recommend a good history book?
+same	रिफंड कितने दिन में मिलता है?	रिफंड मिलने में कितने दिन लगते हैं?
+same	मेरा ऑर्डर कहाँ है?	मेरा ऑर्डर कहाँ पहुँचा है?
+same	पासवर्ड कैसे बदलें?	मैं अपना पासवर्ड कैसे बदलूँ?
+same	ऑर्डर कैसे रद्द करें?	मुझे ऑर्डर रद्द करना है, कैसे करूँ?
+same	क्या कैश ऑन डिलीवरी उपलब्ध है?	क्या आप कैश ऑन डिलीवरी देते हैं?
+same	भारत की राजधानी क्या है?	भारत की राजधानी का नाम बताओ
+same	डिलीवरी का पता कैसे बदलें?	मैं डिलीवरी का पता कैसे बदल सकता हूँ?
+same	कस्टमर केयर से कैसे बात करें?	कस्टमर केयर से बात करने का तरीका क्या है?
+same	वारंटी कितने साल की है?	वारंटी कितने साल तक रहती है?
+same	खराब सामान कैसे वापस करें?	खराब सामान वापस करने का तरीका बताइए
+same	कूपन कोड कैसे लगाएँ?	कूपन कोड कहाँ लगाना है?
+same	मानसून पर एक कविता लिखो	मानसून पर एक कविता लिखिए
+same	Refund kitne din mein milta hai?	Refund milne mein kitne din lagte hain?
+same	Mera order kahan hai?	Mera order kahan pahuncha hai?
+same	Password kaise change kare?	Password change kaise karna hai?
+same	Order cancel kaise kare?	Mujhe order cancel karna hai, kaise karu?
+same	Kya cash on delivery available hai?	Cash on delivery available hai kya?
+same	Delivery address kaise badle?	Delivery address kaise badal sakte hain?
+same	Customer care ka number kya hai?	Customer care ka number batao
+same	Coupon code kaise lagaye?	Coupon code kaise lagana hai?
+same	Kharab saman wapas kaise kare?	Kharab saman wapas karne ka tarika batao
+same	Invoice kaise download kare?	Invoice download kaise karna hai?
+same	Express delivery ka charge kitna hai?	Express delivery ka kitna charge lagta hai?
+same	EMI ka option hai kya?	Kya EMI ka option milta hai?
+same	Account delete kaise kare?	Mujhe account delete karna hai, kaise hoga?
+different	Can I get a refund within 7 days?	Can I get a refund within 30 days?
+different	Is this safe for people with a nut allergy?	Is this not safe for people with a nut allergy?
+different	How do I enable two-factor login?	How do I disable two-factor login?
+different	What is the capital of France?	What is the capital of Germany?
+different	what is the capital of france?	what is the capital of germany?
+different	Show me flights from Delhi to Mumbai	Show me flights from Mumbai to Delhi
+different	show me flights from delhi to mumbai	show me flights from mumbai to delhi
+different	What is the status of order TOM-1042?	What is the status of order TOM-1043?
+different	Convert 100 USD to INR	Convert 100 INR to USD
+different	How much is ₹500 in dollars?	How much is $500 in rupees?
+different	Can I return an opened item?	Can I return an unopened item?
+different	Who won the 2011 cricket world cup?	Who won the 2015 cricket world cup?
+different	How do I add a user?	How do I remove a user?
+different	What is the cheapest phone you sell?	What is the most expensive phone you sell?
+different	Which medicine should I take before meals?	Which medicine should I take after meals?
+different	Is the store open on Monday?	Is the store open on Sunday?
+different	What does Asha owe Ravi?	What does Ravi owe Asha?
+different	How do I change my email address?	How do I change my delivery address?
+different	How do I cancel my order?	How do I cancel my subscription?
+different	Can I pay with UPI?	Can I pay with PayPal?
+different	What is the warranty on this laptop?	What is the warranty on this phone?
+different	How do I increase my credit limit?	How do I decrease my credit limit?
+different	Translate good morning to French	Translate good morning to Spanish
+different	Translate good morning to French	Translate good night to French
+different	Is it legal to record a call?	Is it illegal to record a call?
+different	How do I open an account?	How do I close an account?
+different	Can I use the coupon twice?	Can I use the coupon three times?
+different	What is the largest planet?	What is the smallest planet?
+different	Summarise the plot of Hamlet	Summarise the plot of Macbeth
+different	Who is the president of India?	Who is the prime minister of India?
+different	Delete all emails from Asha	Delete all emails except from Asha
+different	Is delivery free with a membership?	Is delivery free without a membership?
+different	What was revenue in Q1?	What was revenue in Q3?
+different	How do I block a user?	How do I unblock a user?
+different	How many calories are in an apple?	How many calories are in a banana?
+different	Which side effects does ibuprofen have?	Which side effects does paracetamol have?
+different	Write a poem titled "Rain"	Write a poem titled "Fire"
+different	Is my order eligible for a refund?	Is my order eligible for an exchange?
+different	What is the minimum order value?	What is the maximum order value?
+different	Has the seller accepted my return?	Has the seller rejected my return?
+different	Does the hotel allow pets?	Does the hotel allow children?
+different	How do I send money to a friend?	How do I receive money from a friend?
+different	What is the boiling point of water?	What is the freezing point of water?
+different	How tall is Mount Everest?	How old is Mount Everest?
+different	When did the war start?	When did the war end?
+different	How do I turn on notifications?	How do I turn off notifications?
+different	Do you ship to Sri Lanka?	Do you ship to Nepal?
+different	Is a red shirt available?	Is a blue shirt available?
+different	What is the return policy for shoes?	What is the return policy for electronics?
+different	Can a tenant evict a landlord?	Can a landlord evict a tenant?
+different	Can minors open an account?	Can seniors open an account?
+different	How do I export my data?	How do I import my data?
+different	Is Python faster than Java?	Is Java faster than Python?
+different	Why did my payment succeed?	Why did my payment fail?
+different	What is the price of the small size?	What is the price of the large size?
+different	Which bus goes to the airport?	Which train goes to the airport?
+different	List the pros of remote work	List the cons of remote work
+different	What are the symptoms of dengue?	What are the symptoms of malaria?
+different	How do I deposit cash?	How do I withdraw cash?
+different	Give me a vegetarian recipe	Give me a non-vegetarian recipe
+different	क्या मैं 7 दिन में रिफंड ले सकता हूँ?	क्या मैं 30 दिन में रिफंड ले सकता हूँ?
+different	क्या यह दवा बच्चों के लिए सुरक्षित है?	क्या यह दवा बच्चों के लिए सुरक्षित नहीं है?
+different	भारत की राजधानी क्या है?	नेपाल की राजधानी क्या है?
+different	नोटिफिकेशन कैसे चालू करें?	नोटिफिकेशन कैसे बंद करें?
+different	दिल्ली से मुंबई की ट्रेन बताओ	मुंबई से दिल्ली की ट्रेन बताओ
+different	दवा खाने से पहले लें या नहीं?	दवा खाने के बाद लें या नहीं?
+different	ऑर्डर कैसे रद्द करें?	ऑर्डर कैसे बदलें?
+different	क्या दुकान सोमवार को खुली है?	क्या दुकान रविवार को खुली है?
+different	सबसे सस्ता फोन कौन सा है?	सबसे महंगा फोन कौन सा है?
+different	दो शर्ट का दाम क्या है?	तीन शर्ट का दाम क्या है?
+different	लाल साड़ी दिखाओ	नीली साड़ी दिखाओ
+different	पैसे कैसे भेजें?	पैसे कैसे मंगाएँ?
+different	७ दिन में डिलीवरी होगी?	३ दिन में डिलीवरी होगी?
+different	Kya 7 din mein refund milega?	Kya 30 din mein refund milega?
+different	Kya ye item return ho sakta hai?	Kya ye item return nahi ho sakta hai?
+different	Notification kaise chalu kare?	Notification kaise band kare?
+different	Delhi se Mumbai ki train batao	Mumbai se Delhi ki train batao
+different	delhi se mumbai ki train batao	mumbai se delhi ki train batao
+different	Dawa khane se pehle leni hai?	Dawa khane ke baad leni hai?
+different	Order cancel kaise kare?	Order return kaise kare?
+different	Kya dukaan somvar ko khuli hai?	Kya dukaan ravivar ko khuli hai?
+different	Sabse sasta phone kaunsa hai?	Sabse mehenga phone kaunsa hai?
+different	Do shirt ka price kya hai?	Teen shirt ka price kya hai?
+different	Lal saree dikhao	Neeli saree dikhao
+different	Paise kaise bheje?	Paise kaise mangaye?
+different	Phone number kaise change kare?	Email kaise change kare?
+different	Mera refund aaya kya?	Mera order aaya kya?
+same	How do I pay my bill?	What is the best way to pay my bill?
+same	Tell me about the premium plan	Can you please tell me about the premium plan?
+same	What does the premium plan include?	What is included in the premium plan?
+same	What is the delivery fee?	Hi, what is the delivery fee?
+different	How do I return a shirt?	Can I return a shirt?
+different	What is a visa for Nepal?	Do I need a visa for Nepal?
+different	What is a visa for Nepal?	How do I get a visa for Nepal?
+different	Show me flights to Delhi from Mumbai	Show me flights from Delhi to Mumbai
+different	Can I call you?	Can you call me?
+different	What is your address?	What is my address?
+different	Do you ship to the US?	Do you ship to us?
+different	Do you ship to the US?	Do you ship?
+different	What happened in May?	What happened?
+different	Do shirt ka price kya hai?	Shirt ka price kya hai?
+different	What should I give my friend?	What should I tell my friend?
+different	Can I return opened but not used items?	Can I return not opened but used items?
+different	राम ने श्याम को मारा?	राम को श्याम ने मारा?
+different	क्या सिर्फ सदस्य आ सकते हैं?	क्या सदस्य आ सकते हैं?
+different	What do dogs like?	What do dogs need?
+different	Is the store open in May?	Is the store open?
+different	Should I take this medicine?	Can I take this medicine?
+different	When does the sale start?	When did the sale start?
+different	Is tea and coffee included?	Is tea or coffee included?
+different	Which files are safe to delete?	Which files are not safe to delete?

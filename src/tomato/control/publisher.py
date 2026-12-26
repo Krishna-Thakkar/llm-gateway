@@ -106,6 +106,9 @@ def to_team_config(team: TeamRow) -> TeamConfig:
         monthly_token_budget=team.monthly_token_budget,
         monthly_budget_micro_inr=team.monthly_budget_micro_inr,
         blocked_topics=team.blocked_topics,
+        cache_enabled=team.cache_enabled,
+        cache_threshold=team.cache_threshold,
+        cache_ttl_seconds=team.cache_ttl_seconds,
         default_route=team.default_route,
         routes={route.name: route for route in routes},
     )

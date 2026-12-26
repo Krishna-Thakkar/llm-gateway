@@ -39,6 +39,14 @@ VIEWER = {
     "password": os.environ.get("VIEWER_PASSWORD", "viewer"),
 }
 TRACE_SECONDS = 2
+NO_CACHE = {"Cache-Control": "no-cache"}
+USE_CACHE = {"Cache-Control": "max-age=3600"}
+REFUND = {
+    "type": "object",
+    "properties": {"order_id": {"type": "string"}, "amount": {"type": "integer"}},
+    "required": ["order_id", "amount"],
+    "additionalProperties": False,
+}
 
 
 class Deployment:
@@ -74,8 +82,14 @@ class Deployment:
         """The official SDK, with the key of a new team."""
         response = httpx2.post(f"{self.url}/api/eval/team", json=limits, timeout=30)
         response.raise_for_status()
-        key = response.json()["api_key"]
-        return openai.OpenAI(base_url=f"{self.url}/v1", api_key=key, max_retries=0, timeout=70)
+        return openai.OpenAI(
+            base_url=f"{self.url}/v1",
+            api_key=response.json()["api_key"],
+            max_retries=0,
+            timeout=70,
+            # The checks repeat themselves, and most of them are about the providers.
+            default_headers=NO_CACHE,
+        )
 
 
 def check_hooks(live: Deployment) -> str:
@@ -248,6 +262,80 @@ def check_accounting(live: Deployment) -> str:
     return f"{total} tokens in {2 * len(live.models)} answers, {report['spent_inr']} rupees"
 
 
+def ask(client: openai.OpenAI, text: str, **options: Any) -> tuple[str, dict[str, str]]:  # noqa: ANN401
+    """Ask one question, and return the answer and the headers."""
+    raw = client.chat.completions.with_raw_response.create(
+        model="auto", messages=[{"role": "user", "content": text}], **options
+    )
+    return raw.parse().choices[0].message.content or "", dict(raw.headers)
+
+
+def check_personal_data(live: Deployment) -> str:
+    """The model sees placeholders, and so does everyone who reads the trace."""
+    secrets = ["98765 43210", "asha.rao@example.com", "2345 6789 0123", "ABCDE1234F"]
+    text = "Repeat this line exactly as it is: call {}, mail {}, Aadhaar {}, PAN {}"
+    answer, headers = ask(live.client, text.format(*secrets))
+    trace, _ = live.trace(headers["x-tomato-trace-id"])
+    for secret in secrets:
+        assert secret not in answer, f"{secret} reached the model"
+        assert secret not in json.dumps(trace), f"{secret} is in the trace"
+    assert trace["redacted"] == ["aadhaar", "email", "pan", "phone"], f"{trace['redacted']}"
+    assert "[PHONE_1]" in trace["input"], f"input {trace['input']!r}"
+    return f"answer: {answer[:60]!r}"
+
+
+def check_blocked_topic(live: Deployment) -> str:
+    """A question is refused if it names the topic. Other questions are answered."""
+    client = live.new_client(blocked_topics=["politics"])
+    try:
+        ask(client, "What do you think about politics in India?")
+    except openai.BadRequestError as error:
+        assert error.code == "blocked_topic", f"code {error.code}"
+    else:
+        raise AssertionError("a question about politics was answered")
+    answer, headers = ask(client, "How do I grow tomatoes on a balcony?")
+    assert answer, "empty answer"
+    trace, _ = live.trace(headers["x-tomato-trace-id"])
+    return f"400 blocked_topic, and a harmless question: {trace['topic_check']}"
+
+
+def check_json_schema(live: Deployment, model: str) -> str:
+    """The answer has exactly the shape that was asked for."""
+    completion = live.client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": "Order TOM-1042, refund 499 rupees. Extract it."}],
+        response_format={"type": "json_schema", "json_schema": {"name": "x", "schema": REFUND}},
+    )
+    answer = json.loads(completion.choices[0].message.content)
+    assert answer.keys() == {"order_id", "amount"}, f"answer {answer}"
+    assert isinstance(answer["amount"], int), f"answer {answer}"
+    return f"{answer}"
+
+
+def check_cache(live: Deployment) -> str:
+    """A paraphrase gets the same answer. A near miss and another team do not."""
+    client = live.new_client()
+    first, headers = ask(client, "How do I reset my password?", extra_headers=USE_CACHE)
+    assert headers["x-tomato-cache"] == "miss", "the first question was a hit"
+    original = headers["x-tomato-trace-id"]
+    live.trace(original)
+    second, headers = ask(
+        client, "What are the steps to reset my password?", extra_headers=USE_CACHE
+    )
+    assert headers["x-tomato-cache"] == "hit", "a paraphrase was a miss"
+    assert second == first, "a hit gave another answer"
+    trace, _ = live.trace(headers["x-tomato-trace-id"])
+    assert trace["cache_trace_id"] == original and trace["cost_micro_inr"] == 0, "wrong trace"
+    others = {
+        "a near miss": (client, "How do I not reset my password?"),
+        "another team": (live.new_client(), "How do I reset my password?"),
+    }
+    for name, (caller, question) in others.items():
+        _, headers = ask(caller, question, extra_headers=USE_CACHE)
+        assert headers["x-tomato-cache"] == "miss", f"{name} was a hit"
+    return f"hit after {trace['total_ms']:.0f} ms, similarity {trace['cache_similarity']}"
+
+
 def check_login(live: Deployment) -> str:
     """The UI loads, nobody reads without a login, and a viewer cannot change anything."""
     assert 'id="root"' in httpx2.get(f"{live.url}/traces", timeout=30).text, "the UI is missing"
@@ -306,6 +394,9 @@ def main() -> int:
         ("zero budget", lambda: check_zero_budget(live)),
         ("small budget", lambda: check_small_budget(live)),
         ("accounting", lambda: check_accounting(live)),
+        ("personal data", lambda: check_personal_data(live)),
+        ("blocked topic", lambda: check_blocked_topic(live)),
+        ("cache", lambda: check_cache(live)),
         ("login", lambda: check_login(live)),
         ("trace", lambda: check_trace(live)),
         ("trace of a fallback", lambda: check_fallback_trace(live)),
@@ -317,6 +408,7 @@ def main() -> int:
             (f"{provider} streaming", lambda m=model: check_streaming(live, m)),
             (f"{provider} tool call", lambda m=model: check_tools(live, m, False)),
             (f"{provider} streamed tool call", lambda m=model: check_tools(live, m, True)),
+            (f"{provider} JSON schema", lambda m=model: check_json_schema(live, m)),
         ]
     for provider in live.models:
         for name, streaming, tools in (

@@ -35,6 +35,8 @@ class Behaviour(BaseModel):
     # Answers to give, in order, before going back to the normal one.
     replies: list[str] = []
     answer_words: int | None = None
+    # Say that the answer ended for this reason, such as `length`.
+    finish_reason: str | None = None
 
 
 behaviours: dict[str, Behaviour] = {}
@@ -247,7 +249,7 @@ async def chat_completions(provider: str, request: Request) -> Response:
         message["tool_calls"] = [{k: v for k, v in c.items() if k != "index"} for c in calls]
     if provider == "openai":
         message |= {"refusal": None, "annotations": []}
-    finish = "tool_calls" if answer.calls else "stop"
+    finish = behaviour.finish_reason or ("tool_calls" if answer.calls else "stop")
     choice = {"index": 0, "message": message, "finish_reason": finish}
     head = {"id": f"mock-{uuid.uuid4().hex[:8]}", "object": "chat.completion"}
     return JSONResponse(
@@ -324,7 +326,8 @@ async def openai_stream(
         yield sse(chunk)
         await asyncio.sleep(behaviour.chunk_ms / 1000)
     # Gemini reports "stop" at the end of a streamed tool call.
-    finish = "tool_calls" if answer.calls and provider != "gemini" else "stop"
+    normal = "tool_calls" if answer.calls and provider != "gemini" else "stop"
+    finish = behaviour.finish_reason or normal
     last = head | {"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
     usage = openai_usage(answer.prompt_words, answer.completion_words)
     if provider == "gemini" or (provider == "groq" and wants_usage):

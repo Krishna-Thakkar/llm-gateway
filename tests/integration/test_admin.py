@@ -276,6 +276,8 @@ async def save_traces(*traces: dict[str, Any]) -> None:
         "error_code": None,
         "first_token_ms": None,
         "session_id": None,
+        "cache": None,
+        "saved_micro_inr": 0,
     }
     rows = [base | {"id": uuid.uuid4().hex} | trace for trace in traces]
     engine = create_async_engine(Settings().database_url)
@@ -299,10 +301,13 @@ async def test_overview_numbers(
     ours = {"team_id": uuid.UUID(team["id"])}
     await save_traces(
         *(
-            ours | {"created_at": ago(minutes=5), "total_ms": 100.0 * n, "first_token_ms": 10.0 * n}
+            ours
+            | {"created_at": ago(minutes=5), "total_ms": 100.0 * n, "first_token_ms": 10.0 * n}
+            | ({"cache": "hit", "saved_micro_inr": 50} if n <= 3 else {"cache": "miss"})
             for n in range(1, 11)
         ),
-        ours | {"created_at": ago(minutes=20), "fallback": True, "total_ms": 550.0},
+        ours
+        | {"created_at": ago(minutes=20), "fallback": True, "total_ms": 550.0, "cache": "skip"},
         ours | {"created_at": ago(minutes=20), "status": 503, "provider": None, "model": None},
         ours | {"created_at": ago(minutes=20), "error_code": "stream_interrupted"},
         ours | {"created_at": ago(minutes=20), "status": 429, "provider": None, "model": None},
@@ -323,6 +328,10 @@ async def test_overview_numbers(
     assert hour["cost_micro_inr"] == 1500
     spend = [(row["name"], row["cost_micro_inr"], row["requests"]) for row in hour["teams"]]
     assert spend == [("Support", 1400, 14), ("Test teams", 100, 1)]
+    # The request that skipped the cache does not count as a miss.
+    assert (hour["cache_hits"], hour["cache_lookups"], hour["saved_micro_inr"]) == (3, 10, 150)
+    hits = [(row["cache_hits"], row["cache_lookups"]) for row in hour["teams"]]
+    assert hits == [(3, 10), (0, 0)]
     assert sum(point["requests"] for point in hour["series"]) == 15
     assert len(hour["series"]) in (60, 61)
     assert [m["requests"] for m in hour["models"]] == [13]
