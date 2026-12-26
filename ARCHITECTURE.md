@@ -267,7 +267,30 @@ Budgets do not depend on traces. They are settled separately, so a dropped trace
 
 ## 12. Agent and MCP server
 
-**The refund agent** is an ordinary client. It uses the OpenAI SDK, has its own team, key and budget, and reaches models only through the gateway. The rules for paying a refund are in code, inside the `issue_refund` tool, so no message can talk the model into breaking them. Order IDs look like `TOM-1042`, because a plain 10 or 12 digit number would be redacted as a phone or Aadhaar number.
+**The refund agent** is an ordinary client. It uses the OpenAI SDK, has its own team, key, budget and prompt, and reaches models only through the gateway. Its code knows nothing about providers, retries or prices.
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant A as Agent
+    participant G as Gateway
+    participant S as Shop tables
+    C->>A: One of two rolls was missing
+    loop at most 6 model calls
+        A->>G: prompt refund-agent, messages, tools
+        G-->>A: tool calls, or an answer
+        A->>S: look up, check the rules, pay
+        A-->>C: every step as an event
+    end
+    A-->>C: answer, orders as they are now
+```
+
+- **The rules are in code.** They are inside the `issue_refund` tool, so no message can talk a model into breaking them. The worst that a deceived model can do is to pay what the rules allow to the customer who asks.
+- **Refunds are paid once.** The order is the primary key of a refund, so of two calls at the same moment one inserts a row and the other learns that the order was refunded.
+- **The model never says who the customer is.** Tools see only the orders of the conversation they run in.
+- **There is always a reply.** After 6 calls, an error of the gateway or an empty answer, the loop hands over to a person and says so.
+- **The rules leave little to interpret.** The policy tool says what to do in each case in one or two sentences. With looser wording, the cheap models offered ₹1000 for a ₹2400 order that never arrived.
+- **UUIDs are not personal data.** The redaction leaves them alone, because the conversation ID joins the traces and tools need whole IDs. Some random UUIDs hold digits that look like a phone or Aadhaar number.
 
 **The MCP server** is read-only and calls the control plane's API. It has no database access.
 
@@ -400,6 +423,8 @@ erDiagram
     }
 ```
 
+The refund agent has its tables `conversations`, `orders` and `refunds` in the schema `shop`. Nothing else reads them.
+
 **Redis keys**
 
 | Key | Type | Expires |
@@ -433,6 +458,7 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | A gateway worker dies | Its open streams break. New requests go to other workers | Restart. Its reservations expire |
 | The control plane is down | Nothing for API callers. The admin UI does not load data | Restart |
 | The trace worker is down | Late traces | It continues with what is left in the stream |
+| The refund agent is down | Only its page stops working | Refunds that were paid are in the database |
 | The job worker is down | Eval runs stand still | It continues with the answers that are missing |
 | Too much traffic | Some requests get an immediate `503` | More workers or servers |
 | The caller disconnects | Nothing | The upstream call is cancelled, and usage is estimated and marked as such |

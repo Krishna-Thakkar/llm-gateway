@@ -424,16 +424,26 @@ A support agent that settles refund requests against a mock orders database. It 
 
 | Tool | Purpose |
 |---|---|
-| `get_order` | Order status, items, amount and delivery time |
+| `get_order` | Items, amount, hours since the delivery and an earlier refund |
 | `get_refund_policy` | The rules for an issue type |
 | `issue_refund` | Refund an order, in full or in part |
 | `escalate_to_human` | Hand over with a summary |
 
-- **Code enforces the rules, not the model.** `issue_refund` checks that the order exists, the amount is within what was paid, the order is not already refunded and the amount is under the auto-approve limit.
-- Refunds are idempotent per order, so a repeated tool call cannot pay twice.
+- **Code enforces the rules, not the model.** `issue_refund` pays only if all of this is true: the order belongs to this customer, the problem is one that is refunded, the delivery is at most 24 hours ago, the order was not refunded before, the amount is within what was paid and at most ₹1000. For an order that never arrived, the amount must be the whole price, so a refund above the limit cannot be paid as a smaller one.
+- An illness or allergy always goes to a person.
+- A refund has the order as its key, so a repeated or parallel tool call cannot pay twice.
+- The customer comes from the conversation and never from the model. An order of another customer looks like one that does not exist.
+- Every conversation starts with a new demo customer and four fresh orders: one that can be refunded, one above the limit, one that was refunded and one that is too old.
 - Order IDs look like `TOM-1042`. A plain 10 or 12 digit number would be redacted as a phone or Aadhaar number.
-- The loop stops after 6 steps and escalates.
-- Every call in a conversation shares a session ID, so the UI shows the run as one timeline with links to its traces.
+- The loop stops after 6 model calls and hands over to a person. It does the same if the gateway gives an error or a model gives an empty answer, so a customer always gets a reply.
+- Every call in a conversation has the conversation's ID as its session ID, so the UI shows the run as one timeline with links to its traces.
+- The agent's team, its key and the first version of its prompt are created by the control plane at the start, if they are missing. The key comes from `AGENT_API_KEY`, which the agent has too.
+- The agent has no logins. Caddy asks the control plane if the caller is logged in before it passes a request on.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /agent/conversations` | A new customer with orders |
+| `POST /agent/conversations/{id}/messages` | Takes `text`, and `failing` to pretend that a provider is down. Streams the events `model`, `tool`, `answer` and `end` |
 
 **Checks**
 - Eligible, not eligible, over-limit, already refunded and unknown order all end correctly.
@@ -525,7 +535,7 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `traces` | columns from section 4.7, attempts as JSON. No foreign key to the team, so a trace is never refused |
 | `shadow_results` | trace_id, candidate model, output, latency, cost, similarity |
 | `feedback` | trace_id, score, comment |
-| `shop.orders`, `shop.refunds` | agent demo data in a separate schema |
+| `shop.conversations`, `shop.orders`, `shop.refunds` | messages, escalation; conversation_id, items, amount_micro_inr, delivered_at; order_id as the key, amount_micro_inr, issue. Data of the refund agent, in a schema of its own |
 
 `traces` is indexed on `created_at` and on `(team_id, created_at)`. Old rows are not deleted yet.
 
