@@ -5,7 +5,9 @@ Usage: python scripts/seed.py https://example.com [requests]
 It logs in with ADMIN_EMAIL and ADMIN_PASSWORD from the environment, or with the login of
 `make dev`. Teams that exist already are used again with a new key, which is revoked at the end.
 The first run also creates a prompt with two versions and a dataset, and compares the versions on
-two models. Mock models only repeat the question, so with them every answer in it is wrong.
+two models. Mock models only repeat the question, so with them every answer in it is wrong. The
+customer support team tries out a second model in an A/B test, and the order search team with shadow
+traffic. An answer in the A/B test gets good feedback if it was not cut off.
 Every run also starts a few conversations with the refund agent.
 """
 
@@ -29,6 +31,13 @@ FAILURE_EVERY = 12
 REFUND_DECISION = Path(__file__).with_name("refund_decision.json")
 # The first two of these that are in use.
 EVAL_MODELS = ["gpt-6-luna", "gemini-3.5-flash-lite", "claude-haiku-5-5", "openai/gpt-oss-20b"]
+
+# The first two of these in use answer the A/B test, and the second one gets the shadow traffic.
+TEST_MODELS = ["claude-haiku-5-5", "gpt-6-luna", "gemini-3.5-flash-lite", "openai/gpt-oss-20b"]
+
+# The name of the routes that try something out. For teams without one it is an unknown model name,
+# which takes their default route.
+TRIAL = "trial"
 
 TEAMS: list[dict[str, Any]] = [
     {"name": "Customer support", "monthly_budget_inr": "500", "default_route": "best_quality"},
@@ -85,6 +94,18 @@ class Admin:
         response = self.http.post(f"/api/teams/{team_id}/keys", json={"rpm": 600})
         return response.raise_for_status().json()
 
+    def add_route(self, team_id: str, name: str, **settings: object) -> None:
+        """Give a team a route that tries something out, unless it has one."""
+        known = self.http.get("/api/routes").raise_for_status().json()
+        if (team_id, name) in [(route["team_id"], route["name"]) for route in known]:
+            return
+        body = {"policy": "best_quality", "candidates": [], "ab": None, "shadow": None}
+        self.post("/api/routes", body | {"team_id": team_id, "name": name} | settings)
+
+    def models(self) -> list[str]:
+        """The models in use."""
+        return [model["name"] for model in self.http.get("/api/models").raise_for_status().json()]
+
     def revoke(self, team_id: str, key_id: str) -> None:
         """Stop a key."""
         self.http.delete(f"/api/teams/{team_id}/keys/{key_id}").raise_for_status()
@@ -129,7 +150,7 @@ def ask(url: str, key: str, providers: list[str], number: int) -> str:
     if providers and number % FAILURE_EVERY == 0:
         headers["x-tomato-chaos"] = f"fail-provider={random.choice(providers)}"
     body = {
-        "model": "auto",
+        "model": TRIAL,
         "messages": [{"role": "user", "content": random.choice(QUESTIONS)}],
         "max_tokens": MAX_TOKENS,
         "stream": number % 2 == 0,
@@ -137,6 +158,10 @@ def ask(url: str, key: str, providers: list[str], number: int) -> str:
     response = httpx2.post(f"{url}/v1/chat/completions", json=body, headers=headers, timeout=130)
     if response.status_code != 200:
         return f"{response.status_code} {response.json()['error']['code']}"
+    if "x-tomato-variant" in response.headers:
+        cut_off = '"finish_reason":"length"' in response.text.replace(" ", "")
+        body = {"trace_id": response.headers["x-tomato-trace-id"], "score": 0 if cut_off else 1}
+        httpx2.post(f"{url}/v1/feedback", json=body, headers=headers).raise_for_status()
     if response.headers["x-tomato-cache"] == "hit":
         return "the cache"
     return response.headers["x-tomato-model"]
@@ -150,6 +175,14 @@ def main() -> None:
     hooks = httpx2.get(f"{url}/api/eval/providers")
     providers = hooks.json()["providers"] if hooks.status_code == 200 else []
     teams = [admin.find_or_create(settings) for settings in TEAMS]
+    first, second = [model for model in TEST_MODELS if model in admin.models()][:2]
+    variants = [
+        {"name": "today", "weight": 70, "model": first},
+        {"name": "new", "weight": 30, "model": second},
+    ]
+    admin.add_route(teams[0], TRIAL, ab={"variants": variants})
+    shadow = {"model": second, "percent": 50}
+    admin.add_route(teams[1], TRIAL, candidates=[first], shadow=shadow)
     keys = {team: admin.new_key(team) for team in teams}
     # The first teams are busier than the last ones.
     weights = range(len(teams), 0, -1)

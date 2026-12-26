@@ -4,8 +4,8 @@ Usage: python scripts/verify_live.py https://example.com
 
 It needs the test hooks to be on, because it creates its own teams. It logs in with ADMIN_EMAIL,
 ADMIN_PASSWORD, VIEWER_EMAIL, VIEWER_PASSWORD and MCP_TOKEN from the environment, or with those of
-`make dev`. The admin creates a prompt and a dataset called `live-check`, once. With real providers
-a run costs well under one rupee. The exit code is 1 if any check fails.
+`make dev`. The admin creates a team, a prompt and a dataset called `live-check`, once. With real
+providers a run costs well under one rupee. The exit code is 1 if any check fails.
 """
 
 import asyncio
@@ -13,8 +13,10 @@ import json
 import os
 import sys
 import time
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
@@ -51,6 +53,9 @@ MCP_TOKEN = os.environ.get("MCP_TOKEN", "dev")
 TRACE_SECONDS = 2
 PROMOTION_SECONDS = 2
 EVAL_SECONDS = 90
+SHADOW_SECONDS = 60
+# If they were split by chance, all of them would get the same variant once in 30,000 runs.
+AB_CONVERSATIONS = 16
 LIVE_CHECK = "live-check"
 NO_CACHE = {"Cache-Control": "no-cache"}
 USE_CACHE = {"Cache-Control": "max-age=3600"}
@@ -113,6 +118,42 @@ class Deployment:
             self.admin.post("/api/prompts", json=body).raise_for_status()
             self.admin.post(f"{path}/versions", json={"messages": second}).raise_for_status()
         return path
+
+    @cached_property
+    def team(self) -> str:
+        """The ID of a team that every run of this script shares, because routes need a real one."""
+        for team in self.admin.get("/api/teams").raise_for_status().json():
+            if team["name"] == LIVE_CHECK:
+                return team["id"]
+        body = {
+            "name": LIVE_CHECK,
+            "monthly_budget_inr": "20",
+            "monthly_token_budget": None,
+            "blocked_topics": [],
+            "default_route": "cheapest",
+        }
+        return self.admin.post("/api/teams", json=body).raise_for_status().json()["id"]
+
+    @contextmanager
+    def new_route(self, **settings: object) -> Iterator[tuple[dict[str, Any], openai.OpenAI]]:
+        """A route with a random name and a client for its team. Both are gone afterwards."""
+        body = {
+            "team_id": self.team,
+            "name": f"check-{uuid.uuid4().hex[:8]}",
+            "policy": "cheapest",
+            "candidates": [],
+            "ab": None,
+            "shadow": None,
+        }
+        route = self.admin.post("/api/routes", json=body | settings).raise_for_status().json()
+        keys = f"/api/teams/{self.team}/keys"
+        key = self.admin.post(keys, json={"rpm": 600}).raise_for_status().json()
+        client = self.client.with_options(api_key=key["api_key"])
+        try:
+            yield route, client
+        finally:
+            self.admin.delete(f"{keys}/{key['id']}").raise_for_status()
+            self.admin.delete(f"/api/routes/{route['id']}").raise_for_status()
 
     def trace(self, trace_id: str) -> tuple[dict[str, Any], float]:
         """A saved trace, and the seconds until it could be read."""
@@ -543,6 +584,70 @@ def check_agent_login(live: Deployment) -> str:
     return "refused with 401"
 
 
+def check_ab_test(live: Deployment) -> str:
+    """Conversations stay on their variant, and the report counts requests and feedback."""
+    models = list(live.models.values())[:2]
+    variants = [
+        {"name": name, "weight": 50, "model": model}
+        for name, model in zip(("a", "b"), models, strict=True)
+    ]
+    with live.new_route(ab={"variants": variants}) as (route, client):
+
+        def send(number: int) -> tuple[str, str]:
+            """One message of a conversation: its variant, and the ID of its trace."""
+            raw = client.chat.completions.with_raw_response.create(
+                model=route["name"],
+                messages=GREETING,
+                max_completion_tokens=200,
+                extra_headers={"x-tomato-session-id": f"{route['name']}-{number}"},
+            )
+            return raw.headers["x-tomato-variant"], raw.headers["x-tomato-trace-id"]
+
+        with ThreadPoolExecutor(4) as pool:
+            first = list(pool.map(send, range(AB_CONVERSATIONS)))
+            second = list(pool.map(send, range(AB_CONVERSATIONS)))
+        sides = [variant for variant, _ in first]
+        assert sides == [variant for variant, _ in second], "a conversation changed its variant"
+        assert set(sides) == {"a", "b"}, f"only {set(sides)}"
+        body = {"trace_id": first[0][1], "score": 1}
+        headers = {"authorization": f"Bearer {client.api_key}"}
+        httpx2.post(f"{live.url}/v1/feedback", json=body, headers=headers).raise_for_status()
+        deadline = time.monotonic() + TRACE_SECONDS
+        while True:
+            reports = live.viewer.get("/api/ab-reports").raise_for_status().json()
+            [report] = [r for r in reports if r["route_id"] == route["id"]]
+            sent = sum(variant["requests"] for variant in report["variants"])
+            scores = [variant["feedback"] for variant in report["variants"]]
+            if sent == 2 * AB_CONVERSATIONS and sum(scores) == 1:
+                break
+            assert time.monotonic() < deadline, f"{sent} requests, {scores} scores in the report"
+            time.sleep(0.1)
+    return f"{sides.count('a')} conversations on {models[0]}, {sides.count('b')} on {models[1]}"
+
+
+def check_shadow(live: Deployment) -> str:
+    """A second model answers a copy of the request, and the report compares both."""
+    primary, candidate = list(live.models.values())[:2]
+    shadow = {"model": candidate, "percent": 100}
+    with live.new_route(candidates=[primary], shadow=shadow) as (route, client):
+        raw = client.chat.completions.with_raw_response.create(
+            model=route["name"], messages=GREETING, max_completion_tokens=200
+        )
+        assert raw.headers["x-tomato-model"] == primary, "the candidate answered the caller"
+        deadline = time.monotonic() + SHADOW_SECONDS
+        while True:
+            reports = live.viewer.get("/api/shadow-reports?range=1h").raise_for_status().json()
+            if found := [r for r in reports if r["route"] == route["name"]]:
+                break
+            assert time.monotonic() < deadline, f"no pair after {SHADOW_SECONDS} seconds"
+            time.sleep(0.2)
+    [report] = found
+    assert (report["pairs"], report["failed"]) == (1, 0), f"the candidate failed: {report}"
+    [pair] = report["most_different"]
+    assert pair["trace_id"] == raw.headers["x-tomato-trace-id"], "another request was copied"
+    return f"{candidate} answered too, {report['similarity']:.0%} alike"
+
+
 def check_overview(live: Deployment) -> str:
     """The dashboard has latency, failures and spend by team."""
     data = live.viewer.get("/api/metrics/overview?range=1h").raise_for_status().json()
@@ -647,6 +752,8 @@ def main() -> int:
         ("overview", lambda: check_overview(live)),
         ("prompt promotion", lambda: check_promotion(live)),
         ("eval run", lambda: check_eval_run(live)),
+        ("A/B test", lambda: check_ab_test(live)),
+        ("shadow traffic", lambda: check_shadow(live)),
         ("agent without login", lambda: check_agent_login(live)),
         ("agent traces", lambda: check_agent_traces(live)),
         *((f"agent, {case}", lambda c=case: check_agent(live, c)) for case in AGENT_CASES),
