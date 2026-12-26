@@ -57,6 +57,8 @@ class Trace(BaseModel):
     status: int
     error_code: str | None = None
     attempts: list[TraceAttempt] = []
+    # Models that were not called because their circuit breaker was open.
+    skipped: list[str] = []
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0

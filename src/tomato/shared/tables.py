@@ -158,6 +158,7 @@ class TraceRow(Base):
     status: Mapped[int]
     error_code: Mapped[str | None]
     attempts: Mapped[list[dict[str, Any]]]
+    skipped: Mapped[list[str]]
     prompt_tokens: Mapped[int]
     completion_tokens: Mapped[int]
     cached_tokens: Mapped[int]

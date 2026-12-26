@@ -44,6 +44,8 @@ class Call:
     # Treat this provider as failing. Set by the failure injection header.
     failing_provider: str | None = None
     attempts: list[Attempt] = field(default_factory=list)
+    # Names of models that were passed over because their breaker was open.
+    skipped: list[str] = field(default_factory=list)
     paused_seconds: float = 0
 
     @property
@@ -130,6 +132,8 @@ class Executor:
         for model in models:
             if await self._breakers.admits(call.breaker(model)):
                 return model
+            if model.name not in call.skipped:
+                call.skipped.append(model.name)
         return None
 
     def _reopens_at(self, call: Call, model: Model) -> float:

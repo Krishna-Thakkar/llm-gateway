@@ -117,6 +117,18 @@ async def test_a_fallback_shows_both_attempts(client: Client) -> None:
     assert last["started_ms"] >= second["started_ms"] + second["duration_ms"]
 
 
+async def test_a_model_that_was_left_out_is_named(client: Client) -> None:
+    """With an open breaker the first choice is not called, and the trace has to explain that."""
+    failing = {"x-tomato-chaos": "fail-provider=openai"}
+    before = await saved(client.chat(headers=failing))
+    assert before["skipped"] == []
+    for _ in range(2):
+        client.chat(headers=failing)
+    trace = await saved(client.chat(headers=failing))
+    assert (trace["fallback"], trace["skipped"]) == (True, ["gpt-6-luna"])
+    assert [attempt["failure"] for attempt in trace["attempts"]] == [None]
+
+
 async def test_refused_requests_are_traced(client: Client, new_key: Callable[..., str]) -> None:
     """A bad request and a limit cost nothing and never reach a provider."""
     invalid = await saved(client.chat(messages=[]))

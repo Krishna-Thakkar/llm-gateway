@@ -48,6 +48,12 @@ class RequestRecord:
         return self.call.attempts if self.call else []
 
     @property
+    def skipped(self) -> list[str]:
+        """Models with an open breaker, except one that was tried anyway as the last resort."""
+        tried = {attempt.model.name for attempt in self.attempts}
+        return [name for name in self.call.skipped if name not in tried] if self.call else []
+
+    @property
     def fallback(self) -> bool:
         """Whether another model than the first choice answered."""
         return self.answered_by is not None and self.answered_by.name != self.first_choice
@@ -85,6 +91,7 @@ class RequestRecord:
             status=self.status,
             error_code=self.error_code,
             attempts=attempts,
+            skipped=self.skipped,
             prompt_tokens=sum(usage.prompt_tokens for usage in usages),
             completion_tokens=sum(usage.completion_tokens for usage in usages),
             cached_tokens=sum(usage.cached_tokens for usage in usages),
