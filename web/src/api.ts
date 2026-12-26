@@ -13,6 +13,14 @@ export type Overview = Schemas["Overview"];
 export type Point = Schemas["Point"];
 export type Breaker = Schemas["BreakerView"];
 export type PlaygroundKey = Schemas["PlaygroundKey"];
+export type Prompt = Schemas["PromptView"];
+export type PromptVersion = Schemas["VersionView"];
+export type PromptMessage = Schemas["PromptMessage"];
+export type Dataset = Schemas["DatasetView"];
+export type DatasetInput = Schemas["DatasetInput"];
+export type EvalRun = Schemas["RunView"];
+export type EvalReport = Schemas["RunReport"];
+export type RunInput = Schemas["RunInput"];
 
 /** An answer that is not a success, with the field it is about if there is one. */
 export class ApiError extends Error {

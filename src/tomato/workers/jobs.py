@@ -61,6 +61,8 @@ class JobWorker:
         self._http = http
         self._settings = settings
         self._publisher = Publisher(sessions, redis, settings.provider_names)
+        # Models that did not answer in this run after every try. They get one try from then on.
+        self._given_up: set[str] = set()
 
     async def run(self) -> None:
         """Work until stopped. After a failure, go on with what is missing."""
@@ -89,6 +91,7 @@ class JobWorker:
             key_columns = EvalResultRow.item, EvalResultRow.version, EvalResultRow.model
             query = select(*key_columns).where(EvalResultRow.run_id == run.id)
             done = {tuple(row) for row in await session.execute(query)}
+        self._given_up.clear()
         settings = self._settings
         # The gateway knows this key only from Redis, and nobody else ever sees it.
         key = await self._publisher.publish_temporary_key(
@@ -182,14 +185,16 @@ class JobWorker:
             if response.status == 200:
                 message = content["choices"][0]["message"]
                 return Reply(message.get("content") or "", None, trace_id)
-            if (
-                tries == settings.eval_tries
-                or response.status not in WORTH_ANOTHER_TRY
-                or response.headers.get("x-should-retry") == "false"
-            ):
+            retry = (
+                response.status in WORTH_ANOTHER_TRY
+                and response.headers.get("x-should-retry") != "false"
+            )
+            if retry and tries == settings.eval_tries:
+                self._given_up.add(body["model"])
+            if not retry or body["model"] in self._given_up:
                 error = content["error"]
                 return Reply("", f"{error['code']}: {error['message']}", trace_id)
-            wait = float(response.headers.get("retry-after", 1)) * tries
+            wait = max(float(response.headers.get("retry-after", 1)), 2 ** (tries - 1))
             await asyncio.sleep(min(wait, settings.eval_max_pause_seconds))
 
     async def _wait_for_traces(self, run: EvalRunRow) -> None:

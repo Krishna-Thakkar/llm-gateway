@@ -66,6 +66,17 @@ function Facts({ trace }: { trace: Trace }) {
     ["Time", fullMoment(trace.created_at)],
     ["Team", <Link to={`/teams/${trace.team_id}`} className="underline">{trace.team_name}</Link>],
     ["Asked for", trace.requested_model],
+    [
+      "Prompt",
+      trace.prompt_name && (
+        <Link
+          to={`/prompts/${trace.prompt_name}?version=${trace.prompt_version}`}
+          className="underline"
+        >
+          {trace.prompt_name}, version {trace.prompt_version}
+        </Link>
+      ),
+    ],
     ["Answered by", trace.model && `${trace.model} (${trace.provider})`],
     ["Route", trace.route?.replaceAll("_", " ")],
     ["Models ordered by", trace.policy?.replaceAll("_", " ")],

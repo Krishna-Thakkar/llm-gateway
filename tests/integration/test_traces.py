@@ -1,6 +1,7 @@
 """Traces from the gateway to Postgres, with the real worker in between."""
 
 import asyncio
+import time
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -108,8 +109,11 @@ async def test_a_caller_who_leaves(client: Client, mock_providers: MockProviders
             headers=client.headers | {"x-tomato-session-id": session},
             timeout=0.2,
         )
-    await asyncio.sleep(1)
-    [trace] = await rows(TraceRow.session_id == session)
+    deadline = time.monotonic() + 2
+    while not (found := await rows(TraceRow.session_id == session)):
+        assert time.monotonic() < deadline, "no trace after 2 seconds"
+        await asyncio.sleep(0.02)
+    [trace] = found
     assert (trace["status"], trace["usage_estimated"]) == (499, True)
     assert trace["prompt_tokens"] > 100
     assert trace["cost_micro_inr"] > 0

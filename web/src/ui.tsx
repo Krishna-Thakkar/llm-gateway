@@ -126,7 +126,12 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** A native dialog, which handles focus and the Escape key by itself. */
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog(props: {
+  title: string;
+  wide?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   useEffect(() => ref.current?.showModal(), []);
@@ -135,7 +140,7 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       ref={ref}
       onClose={props.onClose}
       aria-labelledby={title}
-      className="m-auto w-full max-w-md rounded-lg border border-line p-6 text-ink"
+      className={`m-auto w-full rounded-lg border border-line p-6 text-ink ${props.wide ? "max-w-2xl" : "max-w-md"}`}
     >
       <h2 id={title} className="mb-4 text-lg">
         {props.title}

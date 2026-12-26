@@ -13,9 +13,13 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, Route, Routes } from "react-router";
 import { ApiError, api, type User } from "./api";
 import "./index.css";
+import { EvalRunPage } from "./pages/eval-run";
+import { EvalsPage } from "./pages/evals";
 import { LoginPage } from "./pages/login";
 import { OverviewPage } from "./pages/overview";
 import { PlaygroundPage } from "./pages/playground";
+import { PromptPage } from "./pages/prompt";
+import { PromptsPage } from "./pages/prompts";
 import { TeamPage } from "./pages/team";
 import { TeamsPage } from "./pages/teams";
 import { TracePage } from "./pages/trace";
@@ -52,6 +56,8 @@ const PAGES = [
   { path: "/", name: "Overview" },
   { path: "/traces", name: "Traces" },
   { path: "/teams", name: "Teams" },
+  { path: "/prompts", name: "Prompts" },
+  { path: "/evals", name: "Evals" },
   { path: "/playground", name: "Playground" },
 ];
 
@@ -123,6 +129,10 @@ function App() {
             <Route path="traces/:id" element={<TracePage />} />
             <Route path="teams" element={<TeamsPage />} />
             <Route path="teams/:id" element={<TeamPage />} />
+            <Route path="prompts" element={<PromptsPage />} />
+            <Route path="prompts/:name" element={<PromptPage />} />
+            <Route path="evals" element={<EvalsPage />} />
+            <Route path="evals/:id" element={<EvalRunPage />} />
             <Route path="playground" element={<PlaygroundPage />} />
             <Route path="*" element={<p>There is no page at this address.</p>} />
           </Routes>

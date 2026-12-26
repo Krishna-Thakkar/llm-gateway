@@ -157,6 +157,19 @@ def test_a_failing_model_is_not_replaced(
     assert failed["note"].startswith("providers_unavailable")
 
 
+def test_a_model_that_never_answers_does_not_hold_up_the_run(
+    admin: httpx2.Client, prompt: str, start_worker: StartWorker, mock_providers: MockProviders
+) -> None:
+    """The first questions get every try, and the others only one."""
+    mock_providers.behave("openai", fail_status=503)
+    start_worker()
+    run = new_run(admin, prompt, new_dataset(admin, 20), models=[LUNA], versions=[1])
+    [numbers] = wait_for(admin, run, finished)["combinations"]
+    assert numbers["failed"] == 20
+    # Four at a time use 8 tries, and the gateway asks twice for each try.
+    assert len(mock_providers.requests()) <= (4 * 8 + 16) * 2
+
+
 def test_a_short_failure_is_tried_again(
     admin: httpx2.Client, prompt: str, start_worker: StartWorker, mock_providers: MockProviders
 ) -> None:

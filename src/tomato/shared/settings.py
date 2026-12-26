@@ -114,8 +114,10 @@ class Settings(BaseSettings):
     job_poll_seconds: float = 1
     # Questions of a run that are asked at the same time.
     eval_parallel: int = 4
-    eval_tries: int = 4
-    eval_max_pause_seconds: float = 20
+    # Each pause is twice as long as the one before. Together they are longer than a minute, because
+    # many providers count requests per minute.
+    eval_tries: int = 8
+    eval_max_pause_seconds: float = 30
     eval_max_output_tokens: int = 2048
     # Longer than any run takes. The worker removes the key at the end of a run.
     eval_key_seconds: int = 6 * 3600

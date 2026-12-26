@@ -176,6 +176,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Prompts
+         * @description All prompts, by name.
+         */
+        get: operations["list_prompts_api_prompts_get"];
+        put?: never;
+        /**
+         * Create Prompt
+         * @description A new prompt. Callers can name its version, but nothing is in production yet.
+         */
+        post: operations["create_prompt_api_prompts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prompts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Prompt
+         * @description One prompt.
+         */
+        get: operations["show_prompt_api_prompts__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prompts/{name}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Version
+         * @description Save the next version. Production stays where it is.
+         */
+        post: operations["create_version_api_prompts__name__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prompts/{name}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote
+         * @description Move the production label. With an older version this is a rollback.
+         */
+        post: operations["promote_api_prompts__name__promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Datasets
+         * @description All datasets, newest first.
+         */
+        get: operations["list_datasets_api_datasets_get"];
+        put?: never;
+        /**
+         * Create Dataset
+         * @description Save a dataset.
+         */
+        post: operations["create_dataset_api_datasets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description The newest runs.
+         */
+        get: operations["list_runs_api_eval_runs_get"];
+        put?: never;
+        /**
+         * Create Run
+         * @description Save a run. The job worker finds it within a second.
+         */
+        post: operations["create_run_api_eval_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/eval-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Run
+         * @description The report of a run. It fills up while the run goes on.
+         */
+        get: operations["show_run_api_eval_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/traces": {
         parameters: {
             query?: never;
@@ -281,6 +433,26 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AnswerView
+         * @description One answer.
+         */
+        AnswerView: {
+            /** Version */
+            version: number;
+            /** Model */
+            model: string;
+            /** Correct */
+            correct: boolean;
+            /** Failed */
+            failed: boolean;
+            /** Output */
+            output: string;
+            /** Note */
+            note: string | null;
+            /** Trace Id */
+            trace_id: string | null;
+        };
+        /**
          * BreakerView
          * @description Whether a model gets requests. `testing` means that the next request decides.
          */
@@ -301,6 +473,28 @@ export interface components {
             retry_seconds: number;
         };
         /**
+         * Combination
+         * @description How one version did on one model.
+         */
+        Combination: {
+            /** Version */
+            version: number;
+            /** Model */
+            model: string;
+            /** Answers */
+            answers: number;
+            /** Correct */
+            correct: number;
+            /** Failed */
+            failed: number;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+            /** Cost Micro Inr */
+            cost_micro_inr: number;
+        };
+        /**
          * Credentials
          * @description What the login form sends.
          */
@@ -310,10 +504,84 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * DatasetInput
+         * @description A new dataset. It cannot be changed later, so that old runs stay comparable.
+         */
+        DatasetInput: {
+            /** Name */
+            name: string;
+            /**
+             * Scorer
+             * @enum {string}
+             */
+            scorer: "exact" | "contains" | "json_field" | "judge";
+            /** Json Field */
+            json_field?: string | null;
+            /** Items */
+            items: components["schemas"]["DatasetItem"][];
+        };
+        /**
+         * DatasetItem
+         * @description One question: the variables for the prompt, and the expected answer.
+         */
+        DatasetItem: {
+            /** Variables */
+            variables: {
+                [key: string]: string | number;
+            };
+            /** Expected */
+            expected: string;
+        };
+        /**
+         * DatasetView
+         * @description A dataset with its questions.
+         */
+        DatasetView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Scorer
+             * @enum {string}
+             */
+            scorer: "exact" | "contains" | "json_field" | "judge";
+            /** Json Field */
+            json_field: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Items */
+            items: components["schemas"]["DatasetItem"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * ItemReport
+         * @description One question with all its answers.
+         */
+        ItemReport: {
+            /** Position */
+            position: number;
+            /** Variables */
+            variables: {
+                [key: string]: unknown;
+            };
+            /** Expected */
+            expected: string;
+            /** Disagree */
+            disagree: boolean;
+            /** Answers */
+            answers: components["schemas"]["AnswerView"][];
         };
         /**
          * KeyInput
@@ -461,6 +729,67 @@ export interface components {
             p95?: number | null;
         };
         /**
+         * Promotion
+         * @description The version that callers get from now on.
+         */
+        Promotion: {
+            /** Version */
+            version: number;
+        };
+        /**
+         * PromptInput
+         * @description A new prompt with its first version.
+         */
+        PromptInput: {
+            /** Messages */
+            messages: components["schemas"]["PromptMessageInput"][];
+            /** Name */
+            name: string;
+        };
+        /**
+         * PromptMessage
+         * @description One message of a prompt. Its text can hold variables such as {{order_id}}.
+         */
+        PromptMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant";
+            /** Content */
+            content: string;
+        };
+        /**
+         * PromptMessageInput
+         * @description A message of a new version.
+         */
+        PromptMessageInput: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant";
+            /** Content */
+            content: string;
+        };
+        /**
+         * PromptView
+         * @description A prompt with all its versions, oldest first.
+         */
+        PromptView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Production Version */
+            production_version: number | null;
+            /** Versions */
+            versions: components["schemas"]["VersionView"][];
+        };
+        /**
          * RouteView
          * @description One of the team's ways to choose a model.
          */
@@ -471,6 +800,108 @@ export interface components {
             policy: string;
             /** Candidates */
             candidates: string[];
+        };
+        /**
+         * RunInput
+         * @description What to compare. Every version answers every question on every model.
+         */
+        RunInput: {
+            /** Prompt */
+            prompt: string;
+            /** Versions */
+            versions: number[];
+            /** Models */
+            models: string[];
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+        };
+        /**
+         * RunReport
+         * @description A run with its results so far.
+         */
+        RunReport: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt */
+            prompt: string;
+            /** Versions */
+            versions: number[];
+            /** Models */
+            models: string[];
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset */
+            dataset: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /**
+             * Scorer
+             * @enum {string}
+             */
+            scorer: "exact" | "contains" | "json_field" | "judge";
+            /** Production Version */
+            production_version: number | null;
+            /** Combinations */
+            combinations: components["schemas"]["Combination"][];
+            /** Items */
+            items: components["schemas"]["ItemReport"][];
+        };
+        /**
+         * RunView
+         * @description A run and how far it is.
+         */
+        RunView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt */
+            prompt: string;
+            /** Versions */
+            versions: number[];
+            /** Models */
+            models: string[];
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset */
+            dataset: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
         };
         /**
          * TeamInput
@@ -625,6 +1056,10 @@ export interface components {
             session_id?: string | null;
             /** Requested Model */
             requested_model?: string | null;
+            /** Prompt Name */
+            prompt_name?: string | null;
+            /** Prompt Version */
+            prompt_version?: number | null;
             /** Input */
             input?: string | null;
             /** Output */
@@ -753,6 +1188,33 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VersionInput
+         * @description The text of a new version.
+         */
+        VersionInput: {
+            /** Messages */
+            messages: components["schemas"]["PromptMessageInput"][];
+        };
+        /**
+         * VersionView
+         * @description One version.
+         */
+        VersionView: {
+            /** Version */
+            version: number;
+            /** Messages */
+            messages: components["schemas"]["PromptMessage"][];
+            /** Variables */
+            variables: string[];
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
     };
     responses: never;
@@ -1076,6 +1538,297 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_prompts_api_prompts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptView"][];
+                };
+            };
+        };
+    };
+    create_prompt_api_prompts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_prompt_api_prompts__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_version_api_prompts__name__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_api_prompts__name__promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Promotion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_datasets_api_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetView"][];
+                };
+            };
+        };
+    };
+    create_dataset_api_datasets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatasetInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_eval_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"][];
+                };
+            };
+        };
+    };
+    create_run_api_eval_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_run_api_eval_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunReport"];
                 };
             };
             /** @description Validation Error */

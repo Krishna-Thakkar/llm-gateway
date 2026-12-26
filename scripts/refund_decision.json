@@ -1,0 +1,51 @@
+{
+  "prompt": "refund-decision",
+  "versions": [
+    [
+      {
+        "role": "system",
+        "content": "You are a support agent of a food delivery service. Decide what to do with a refund request.\n\nReply with one word: approve, reject or escalate."
+      },
+      {
+        "role": "user",
+        "content": "Order amount: ₹{{amount}}\nHours since delivery: {{hours}}\nCustomer: {{message}}"
+      }
+    ],
+    [
+      {
+        "role": "system",
+        "content": "You are a support agent of a food delivery service. Decide what to do with a refund request.\n\nUse the first rule that fits:\n1. Someone became ill or had an allergic reaction: escalate, whatever the amount and the time.\n2. More than 24 hours since delivery: reject.\n3. Food was missing, wrong, or not fit to eat, or never came: approve up to ₹1000, escalate above that.\n4. Anything else, such as a change of mind, the taste or a short delay: reject.\n\nReply with one word: approve, reject or escalate."
+      },
+      {
+        "role": "user",
+        "content": "Order amount: ₹{{amount}}\nHours since delivery: {{hours}}\nCustomer: {{message}}"
+      }
+    ]
+  ],
+  "dataset": {
+    "name": "Refund decisions",
+    "scorer": "exact",
+    "items": [
+      {"variables": {"amount": 320, "hours": 1, "message": "The biryani never came, but the app says it was delivered."}, "expected": "approve"},
+      {"variables": {"amount": 450, "hours": 2, "message": "You sent chicken rolls. I ordered paneer rolls."}, "expected": "approve"},
+      {"variables": {"amount": 1850, "hours": 1, "message": "Half of our party order is missing."}, "expected": "escalate"},
+      {"variables": {"amount": 280, "hours": 30, "message": "The curd had gone sour."}, "expected": "reject"},
+      {"variables": {"amount": 540, "hours": 1, "message": "I changed my mind, please give my money back."}, "expected": "reject"},
+      {"variables": {"amount": 210, "hours": 3, "message": "The dosa was not as tasty as last time."}, "expected": "reject"},
+      {"variables": {"amount": 760, "hours": 2, "message": "Dal mein baal nikla, khane layak nahi tha. Paisa wapas karo."}, "expected": "approve"},
+      {"variables": {"amount": 390, "hours": 1, "message": "मेरा खाना आधा ही आया, दाल नहीं थी।"}, "expected": "approve"},
+      {"variables": {"amount": 620, "hours": 5, "message": "My daughter got a rash after the cake. The menu said it has no nuts."}, "expected": "escalate"},
+      {"variables": {"amount": 980, "hours": 26, "message": "Two of the four burgers were missing."}, "expected": "reject"},
+      {"variables": {"amount": 2400, "hours": 3, "message": "The whole order was somebody else's food."}, "expected": "escalate"},
+      {"variables": {"amount": 150, "hours": 1, "message": "The delivery took ten minutes longer than promised."}, "expected": "reject"},
+      {"variables": {"amount": 330, "hours": 48, "message": "I was sick all night after the prawns."}, "expected": "escalate"},
+      {"variables": {"amount": 870, "hours": 20, "message": "The milkshake leaked and all the food in the bag was soaked. We had to throw it away."}, "expected": "approve"},
+      {"variables": {"amount": 1000, "hours": 4, "message": "The pizza was burnt black. Nobody could eat it."}, "expected": "approve"},
+      {"variables": {"amount": 1200, "hours": 2, "message": "I ordered by mistake. Can I get a refund?"}, "expected": "reject"},
+      {"variables": {"amount": 260, "hours": 2, "message": "Order galat aaya hai, maine veg thali mangayi thi."}, "expected": "approve"},
+      {"variables": {"amount": 700, "hours": 25, "message": "खाना खराब था, बदबू आ रही थी।"}, "expected": "reject"},
+      {"variables": {"amount": 480, "hours": 3, "message": "The portion is smaller than in the photo."}, "expected": "reject"},
+      {"variables": {"amount": 1350, "hours": 6, "message": "The paneer smelled bad and had gone off."}, "expected": "escalate"}
+    ]
+  }
+}

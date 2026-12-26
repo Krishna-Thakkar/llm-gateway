@@ -2,9 +2,10 @@
 
 Usage: python scripts/verify_live.py https://example.com
 
-It needs the test hooks to be on, because it creates its own teams. It logs in with VIEWER_EMAIL and
-VIEWER_PASSWORD from the environment, or with the login of `make dev`. With real providers a run
-costs well under one rupee. The exit code is 1 if any check fails.
+It needs the test hooks to be on, because it creates its own teams. It logs in with ADMIN_EMAIL,
+ADMIN_PASSWORD, VIEWER_EMAIL and VIEWER_PASSWORD from the environment, or with the logins of
+`make dev`. The admin creates a prompt and a dataset called `live-check`, once. With real providers
+a run costs well under one rupee. The exit code is 1 if any check fails.
 """
 
 import json
@@ -34,11 +35,18 @@ ORDER_TOOL: dict[str, Any] = {
 }
 QUESTION = {"role": "user", "content": "What is the status of order TOM-1042? Use the tool."}
 GREETING = [{"role": "user", "content": "Reply with one short greeting."}]
+ADMIN = {
+    "email": os.environ.get("ADMIN_EMAIL", "admin@example.com"),
+    "password": os.environ.get("ADMIN_PASSWORD", "admin"),
+}
 VIEWER = {
     "email": os.environ.get("VIEWER_EMAIL", "viewer@example.com"),
     "password": os.environ.get("VIEWER_PASSWORD", "viewer"),
 }
 TRACE_SECONDS = 2
+PROMOTION_SECONDS = 2
+EVAL_SECONDS = 90
+LIVE_CHECK = "live-check"
 NO_CACHE = {"Cache-Control": "no-cache"}
 USE_CACHE = {"Cache-Control": "max-age=3600"}
 REFUND = {
@@ -67,6 +75,25 @@ class Deployment:
         http = httpx2.Client(base_url=self.url, timeout=30)
         assert http.post("/api/login", json=VIEWER).status_code == 200, "the login was refused"
         return http
+
+    @cached_property
+    def admin(self) -> httpx2.Client:
+        """The admin API, as someone who may edit."""
+        http = httpx2.Client(base_url=self.url, timeout=30)
+        assert http.post("/api/login", json=ADMIN).status_code == 200, "the login was refused"
+        return http
+
+    @cached_property
+    def prompt(self) -> str:
+        """The path of a prompt with two versions, which every run of this script shares."""
+        path = f"/api/prompts/{LIVE_CHECK}"
+        if self.admin.get(path).status_code == 404:
+            first = [{"role": "user", "content": "Reply with this word only: {{word}}"}]
+            second = [{"role": "system", "content": "Reply with one word."}, *first]
+            body = {"name": LIVE_CHECK, "messages": first}
+            self.admin.post("/api/prompts", json=body).raise_for_status()
+            self.admin.post(f"{path}/versions", json={"messages": second}).raise_for_status()
+        return path
 
     def trace(self, trace_id: str) -> tuple[dict[str, Any], float]:
         """A saved trace, and the seconds until it could be read."""
@@ -374,6 +401,54 @@ def check_fallback_trace(live: Deployment) -> str:
     return ", ".join(names)
 
 
+def check_promotion(live: Deployment) -> str:
+    """Another version becomes the live prompt, and then the old one again, without a restart."""
+    use = {"prompt": {"name": LIVE_CHECK, "variables": {"word": "mango"}}}
+    slowest = 0.0
+    for version in (1, 2, 1):
+        body = {"version": version}
+        live.admin.post(f"{live.prompt}/promote", json=body).raise_for_status()
+        started = time.perf_counter()
+        used, waited = "", 0.0
+        while used != f"{LIVE_CHECK}/{version}":
+            assert waited < PROMOTION_SECONDS, f"{used} after {PROMOTION_SECONDS} seconds"
+            raw = live.client.chat.completions.with_raw_response.create(
+                model="auto", messages=[], extra_body=use
+            )
+            used = raw.headers["x-tomato-prompt"]
+            waited = time.perf_counter() - started
+        slowest = max(slowest, waited)
+    trace, _ = live.trace(raw.headers["x-tomato-trace-id"])
+    assert (trace["prompt_name"], trace["prompt_version"]) == (LIVE_CHECK, 1), "the trace is wrong"
+    return f"promoted and rolled back, first answer after {slowest * 1000:.0f} ms at most"
+
+
+def check_eval_run(live: Deployment) -> str:
+    """Two versions on two models give four results with accuracy, time and cost."""
+    assert len(live.admin.get(live.prompt).json()["versions"]) == 2, "the prompt is not as expected"
+    datasets = live.admin.get("/api/datasets").json()
+    dataset = next((d for d in datasets if d["name"] == LIVE_CHECK), None)
+    if dataset is None:
+        items = [{"variables": {"word": word}, "expected": word} for word in ("mango", "papaya")]
+        body = {"name": LIVE_CHECK, "scorer": "contains", "items": items}
+        dataset = live.admin.post("/api/datasets", json=body).raise_for_status().json()
+    models = list(live.models.values())[:2]
+    body = {"prompt": LIVE_CHECK, "versions": [1, 2], "models": models, "dataset_id": dataset["id"]}
+    run = live.admin.post("/api/eval-runs", json=body).raise_for_status().json()
+    deadline = time.monotonic() + EVAL_SECONDS
+    while not run["finished_at"]:
+        assert time.monotonic() < deadline, f"{run['done']} of {run['total']} answers"
+        time.sleep(0.5)
+        run = live.admin.get(f"/api/eval-runs/{run['id']}").raise_for_status().json()
+    results = run["combinations"]
+    assert len(results) == 2 * len(models), f"{len(results)} combinations"
+    for result in results:
+        assert (result["answers"], result["failed"]) == (2, 0), f"{result}"
+        assert result["p95"] and result["cost_micro_inr"], f"no time or cost: {result}"
+    correct = sum(result["correct"] for result in results)
+    return f"{correct} of {run['total']} correct on {' and '.join(models)}"
+
+
 def check_overview(live: Deployment) -> str:
     """The dashboard has latency, failures and spend by team."""
     data = live.viewer.get("/api/metrics/overview?range=1h").raise_for_status().json()
@@ -401,6 +476,8 @@ def main() -> int:
         ("trace", lambda: check_trace(live)),
         ("trace of a fallback", lambda: check_fallback_trace(live)),
         ("overview", lambda: check_overview(live)),
+        ("prompt promotion", lambda: check_promotion(live)),
+        ("eval run", lambda: check_eval_run(live)),
     ]
     for provider, model in live.models.items():
         checks += [

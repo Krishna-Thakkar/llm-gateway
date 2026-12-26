@@ -4,13 +4,18 @@ Usage: python scripts/seed.py https://example.com [requests]
 
 It logs in with ADMIN_EMAIL and ADMIN_PASSWORD from the environment, or with the login of
 `make dev`. Teams that exist already are used again with a new key, which is revoked at the end.
+The first run also creates a prompt with two versions and a dataset, and compares the versions on
+two models. Mock models only repeat the question, so with them every answer in it is wrong.
 """
 
+import json
 import os
 import random
 import sys
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -20,6 +25,9 @@ DEFAULT_REQUESTS = 100
 MAX_TOKENS = 150
 # One request in this many is sent while a provider seems to be down.
 FAILURE_EVERY = 12
+REFUND_DECISION = Path(__file__).with_name("refund_decision.json")
+# The first two of these that are in use.
+EVAL_MODELS = ["gpt-6-luna", "gemini-3.5-flash-lite", "claude-haiku-5-5", "openai/gpt-oss-20b"]
 
 TEAMS: list[dict[str, Any]] = [
     {"name": "Customer support", "monthly_budget_inr": "500", "default_route": "best_quality"},
@@ -73,6 +81,30 @@ class Admin:
         """Stop a key."""
         self.http.delete(f"/api/teams/{team_id}/keys/{key_id}").raise_for_status()
 
+    def compare_prompts(self) -> None:
+        """Create the refund prompt and its dataset, and run both versions, but only once."""
+        demo = json.loads(REFUND_DECISION.read_text())
+        name, (first, second) = demo["prompt"], demo["versions"]
+        if self.http.get(f"/api/prompts/{name}").status_code == 200:
+            return
+        self.post("/api/prompts", {"name": name, "messages": first})
+        self.post(f"/api/prompts/{name}/versions", {"messages": second})
+        self.post(f"/api/prompts/{name}/promote", {"version": 1})
+        dataset = self.post("/api/datasets", demo["dataset"])
+        in_use = [row["model"] for row in self.http.get("/api/breakers").raise_for_status().json()]
+        models = [model for model in EVAL_MODELS if model in in_use][:2]
+        body = {"prompt": name, "versions": [1, 2], "models": models, "dataset_id": dataset["id"]}
+        run_id = self.post("/api/eval-runs", body)["id"]
+        while not (run := self.http.get(f"/api/eval-runs/{run_id}").json())["finished_at"]:
+            time.sleep(1)
+        for result in run["combinations"]:
+            share = f"{result['correct']} of {result['answers']} correct"
+            print(f"{name} version {result['version']} on {result['model']}: {share}")
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Create something."""
+        return self.http.post(path, json=body).raise_for_status().json()
+
 
 def ask(url: str, key: str, providers: list[str], number: int) -> str:
     """Send one request, and return who answered or what went wrong."""
@@ -112,6 +144,7 @@ def main() -> None:
             print(f"{times:5}  {answer}")
     for team, key in keys.items():
         admin.revoke(team, key["id"])
+    admin.compare_prompts()
 
 
 if __name__ == "__main__":
