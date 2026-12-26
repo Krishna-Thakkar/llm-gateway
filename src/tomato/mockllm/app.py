@@ -5,6 +5,7 @@ here is a fair test. Prompts and answers are counted in words instead of tokens.
 """
 
 import asyncio
+import re
 import time
 import uuid
 from collections import deque
@@ -21,6 +22,13 @@ SIGNATURE_PLACEHOLDER = "skip_thought_signature_validator"
 app = FastAPI(title="mockllm")
 
 
+class ToolCall(BaseModel):
+    """A tool call to give instead of a text."""
+
+    name: str
+    arguments: dict[str, Any]
+
+
 class Behaviour(BaseModel):
     """How one provider acts until it is changed again."""
 
@@ -33,7 +41,7 @@ class Behaviour(BaseModel):
     # Send an error event inside a stream that started with status 200, after this many chunks.
     stream_error_after: int | None = None
     # Answers to give, in order, before going back to the normal one.
-    replies: list[str] = []
+    replies: list[str | list[ToolCall]] = []
     answer_words: int | None = None
     # Say that the answer ended for this reason, such as `length`.
     finish_reason: str | None = None
@@ -76,21 +84,21 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def example_value(schema: dict[str, Any]) -> Any:  # noqa: ANN401
-    """Build a value that satisfies a simple JSON schema."""
+def example_value(schema: dict[str, Any], text: str = "TOM-1042") -> Any:  # noqa: ANN401
+    """Build a value that satisfies a simple JSON schema. Every string in it is the given text."""
     if "enum" in schema:
         return schema["enum"][0]
     match schema.get("type"):
         case "object":
-            return {k: example_value(v) for k, v in schema.get("properties", {}).items()}
+            return {k: example_value(v, text) for k, v in schema.get("properties", {}).items()}
         case "array":
-            return [example_value(schema.get("items", {}))]
+            return [example_value(schema.get("items", {}), text)]
         case "integer" | "number":
             return 1
         case "boolean":
             return True
         case _:
-            return "TOM-1042"
+            return text
 
 
 def text_of(content: Any) -> str:  # noqa: ANN401
@@ -133,19 +141,17 @@ def decide(
     prompt_words = len(orjson.dumps(messages).split())
     last_user = next((text_of(m["content"]) for m in reversed(messages) if m["role"] == "user"), "")
     if behaviour.replies:
-        return Answer(words=[behaviour.replies.pop(0)], calls=[], prompt_words=prompt_words)
+        reply = behaviour.replies.pop(0)
+        if isinstance(reply, str):
+            return Answer(words=[reply], calls=[], prompt_words=prompt_words)
+        calls = [new_call(call.name, call.arguments) for call in reply]
+        return Answer(words=[], calls=calls, prompt_words=prompt_words)
     if tools and not answering_tool:
         # A message with "both" asks for two calls at once.
         count = 2 if "both" in last_user.lower() else 1
-        arguments = orjson.dumps(example_value(tools[0]["schema"])).decode()
-        calls = [
-            {
-                "id": f"call_{uuid.uuid4().hex[:12]}",
-                "name": tools[0]["name"],
-                "arguments": arguments,
-            }
-            for _ in range(count)
-        ]
+        order = re.search(r"TOM-\d+", last_user)
+        arguments = example_value(tools[0]["schema"], order[0] if order else "TOM-1042")
+        calls = [new_call(tools[0]["name"], arguments) for _ in range(count)]
         return Answer(words=[], calls=calls, prompt_words=prompt_words)
     if schema:
         text = orjson.dumps(example_value(schema)).decode()
@@ -157,6 +163,12 @@ def decide(
         words = [w + " " for w in f"Mock {provider} answer to: {question[:300]}".split()]
     words[-1] = words[-1].rstrip()
     return Answer(words=words, calls=[], prompt_words=prompt_words)
+
+
+def new_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """A tool call with an ID of its own."""
+    encoded = orjson.dumps(arguments).decode()
+    return {"id": f"call_{uuid.uuid4().hex[:12]}", "name": name, "arguments": encoded}
 
 
 def failure(provider: str, behaviour: Behaviour) -> Response | None:
