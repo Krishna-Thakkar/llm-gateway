@@ -9,6 +9,11 @@ services:
     environment:
       MAX_REQUESTS_IN_FLIGHT: ${MAX_REQUESTS_IN_FLIGHT:-300}
 
+  control:
+    environment:
+      # Every run of the client creates teams of its own, all from one address.
+      TEST_TEAMS_PER_IP_PER_HOUR: 10000
+
   mockllm:
     # One instance would be the first thing to get slow.
     scale: 4
