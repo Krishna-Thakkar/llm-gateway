@@ -3,7 +3,7 @@
 local call = {
   name = ARGV[1], result = ARGV[2], window = tonumber(ARGV[3]), min_failures = tonumber(ARGV[4]),
   failure_rate = tonumber(ARGV[5]), cooldown = tonumber(ARGV[6]), max_cooldown = tonumber(ARGV[7]),
-  probes_to_close = tonumber(ARGV[8]),
+  probes_to_close = tonumber(ARGV[8]), max_in_a_row = tonumber(ARGV[9]),
 }
 local BUCKETS = 6
 
@@ -48,7 +48,9 @@ else
     end
   end
   state.counts = counts
-  if failed >= call.min_failures and failed / (ok + failed) >= call.failure_rate then
+  state.in_a_row = call.result == 'ok' and 0 or (state.in_a_row or 0) + 1
+  local too_many = failed >= call.min_failures and failed / (ok + failed) >= call.failure_rate
+  if too_many or state.in_a_row >= call.max_in_a_row then
     open(call.cooldown)
   end
 end

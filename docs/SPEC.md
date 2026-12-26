@@ -221,7 +221,7 @@ Limits: 2 s to connect, 15 s to first token, 35 s between chunks, 120 s in total
 ```mermaid
 stateDiagram-v2
     [*] --> Closed
-    Closed --> Open: 5+ failures and 50%+ failure rate in 30 s
+    Closed --> Open: 5+ failures and 50%+ failure rate in 30 s, or 10 failures in a row
     Open --> HalfOpen: after 20 s cooldown
     HalfOpen --> Closed: 2 probes succeed
     HalfOpen --> Open: a probe fails, cooldown doubles up to 2 min

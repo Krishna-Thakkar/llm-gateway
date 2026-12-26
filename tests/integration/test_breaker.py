@@ -62,6 +62,19 @@ async def test_it_stays_closed_while_most_calls_succeed(connection: Redis) -> No
     assert not await breakers.admits(NAME)
 
 
+async def test_ten_failures_in_a_row_open_it_after_many_good_calls(connection: Redis) -> None:
+    """Otherwise the good calls before an outage would hide it for a long time."""
+    breakers = worker(connection)
+    for _ in range(100):
+        await breakers.record(NAME, "ok")
+    await fail(breakers, 9)
+    await breakers.record(NAME, "ok")
+    await fail(breakers, 9)
+    assert await breakers.admits(NAME)
+    await fail(breakers, 1)
+    assert not await breakers.admits(NAME)
+
+
 async def test_parallel_failures_are_all_counted(connection: Redis) -> None:
     """200 at once are also more than the connection pool holds, so some have to wait."""
     breakers = worker(connection)

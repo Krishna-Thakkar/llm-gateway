@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     breaker_window_seconds: float = 30
     breaker_min_failures: int = 5
     breaker_failure_rate: float = 0.5
+    # It also opens after this many failures with no good result between them. After many good
+    # results, the share alone would notice an outage late.
+    breaker_failures_in_a_row: int = 10
     breaker_cooldown_seconds: float = 20
     breaker_max_cooldown_seconds: float = 120
     breaker_probes_to_close: int = 2

@@ -77,6 +77,7 @@ class Breakers:
             settings.breaker_cooldown_seconds,
             settings.breaker_max_cooldown_seconds,
             settings.breaker_probes_to_close,
+            settings.breaker_failures_in_a_row,
         ]
         try:
             new = parse_state(await self._record([BREAKERS_KEY], arguments))
