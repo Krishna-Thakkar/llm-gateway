@@ -1,8 +1,9 @@
 """Creates demo teams and sends real requests as them, so that the dashboard shows real numbers.
 
-Usage: ADMIN_EMAIL=... ADMIN_PASSWORD=... python scripts/seed.py https://example.com [requests]
+Usage: python scripts/seed.py https://example.com [requests]
 
-Teams that exist already are used again with a new key. The key is revoked at the end.
+It logs in with ADMIN_EMAIL and ADMIN_PASSWORD from the environment, or with the login of
+`make dev`. Teams that exist already are used again with a new key, which is revoked at the end.
 """
 
 import os
@@ -42,9 +43,12 @@ class Admin:
     """The admin API, as someone who is logged in."""
 
     def __init__(self, url: str) -> None:
-        """Log in with the account in the environment."""
+        """Log in as an admin."""
         self.http = httpx2.Client(base_url=url, timeout=30)
-        login = {"email": os.environ["ADMIN_EMAIL"], "password": os.environ["ADMIN_PASSWORD"]}
+        login = {
+            "email": os.environ.get("ADMIN_EMAIL", "admin@example.com"),
+            "password": os.environ.get("ADMIN_PASSWORD", "admin"),
+        }
         self.http.post("/api/login", json=login).raise_for_status()
 
     def find_or_create(self, settings: dict[str, Any]) -> str:

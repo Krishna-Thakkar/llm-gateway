@@ -13,6 +13,7 @@ Keep this list current as targets are added to the `Makefile`.
 - `make test`: unit and integration tests
 - `make lint`: ruff and TypeScript checks
 - `make types`: generate the TypeScript types of the admin API
+- `make seed URL=<url>`: create demo teams and send requests as them
 - `make load`: load test scenarios
 - `make verify URL=<url>`: run the live checks against a deployment
 

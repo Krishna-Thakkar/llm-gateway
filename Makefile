@@ -1,4 +1,4 @@
-.PHONY: dev stop test-stores test lint types verify
+.PHONY: dev stop test-stores test lint types seed verify
 DEV = POSTGRES_PASSWORD=dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
@@ -24,6 +24,9 @@ types: ## Generate the types of the web app from the control plane's API
 		print(json.dumps(app.openapi()))" > web/openapi.json
 	cd web && pnpm dlx openapi-typescript@7.13.0 openapi.json -o src/schema.d.ts
 	rm web/openapi.json
+
+seed: ## Create demo teams and send requests as them: make seed URL=http://localhost:8080
+	uv run --locked python scripts/seed.py $(URL)
 
 verify: ## Check a running deployment: make verify URL=https://example.com
 	uv run --locked python scripts/verify_live.py $(URL)

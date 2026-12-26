@@ -80,7 +80,7 @@ function Numbers({ data }: { data: Overview }) {
     },
     { name: "Full answer", value: ms(data.total.p50), note: `p95 ${ms(data.total.p95)}` },
     { name: "First token", value: ms(data.first_token.p50), note: `p95 ${ms(data.first_token.p95)}` },
-    { name: "Gateway overhead", value: ms(data.overhead.p50), note: `p95 ${ms(data.overhead.p95)}` },
+    { name: "Overhead", value: ms(data.overhead.p50), note: `p95 ${ms(data.overhead.p95)}` },
     { name: "Spend", value: inr(data.cost_micro_inr), note: `${count(data.tokens)} tokens` },
   ];
   return (
