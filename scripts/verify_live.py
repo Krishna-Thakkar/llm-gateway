@@ -3,23 +3,27 @@
 Usage: python scripts/verify_live.py https://example.com
 
 It needs the test hooks to be on, because it creates its own teams. It logs in with ADMIN_EMAIL,
-ADMIN_PASSWORD, VIEWER_EMAIL and VIEWER_PASSWORD from the environment, or with the logins of
+ADMIN_PASSWORD, VIEWER_EMAIL, VIEWER_PASSWORD and MCP_TOKEN from the environment, or with those of
 `make dev`. The admin creates a prompt and a dataset called `live-check`, once. With real providers
 a run costs well under one rupee. The exit code is 1 if any check fails.
 """
 
+import asyncio
 import json
 import os
 import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
 from typing import Any
 
 import httpx2
 import openai
+from mcp import Client, MCPError
+from mcp.client.streamable_http import streamable_http_client
 
 ORDER_TOOL: dict[str, Any] = {
     "type": "function",
@@ -43,6 +47,7 @@ VIEWER = {
     "email": os.environ.get("VIEWER_EMAIL", "viewer@example.com"),
     "password": os.environ.get("VIEWER_PASSWORD", "viewer"),
 }
+MCP_TOKEN = os.environ.get("MCP_TOKEN", "dev")
 TRACE_SECONDS = 2
 PROMOTION_SECONDS = 2
 EVAL_SECONDS = 90
@@ -534,6 +539,80 @@ def check_overview(live: Deployment) -> str:
     return f"p50 {data['total']['p50']:.0f} ms, p95 {data['total']['p95']:.0f} ms"
 
 
+def ask_mcp(live: Deployment, tool: str, **arguments: object) -> dict[str, Any]:
+    """The answer of an MCP tool, through the official client."""
+
+    async def ask() -> dict[str, Any]:
+        """Connect, ask one question and leave."""
+        headers = {"authorization": f"Bearer {MCP_TOKEN}"}
+        async with httpx2.AsyncClient(headers=headers, timeout=30) as http:
+            transport = streamable_http_client(f"{live.url}/mcp", http_client=http)
+            async with Client(transport) as client:
+                result = await client.call_tool(tool, arguments)
+        assert not result.is_error, result.content[0].text
+        return result.structured_content
+
+    try:
+        return asyncio.run(ask())
+    except ExceptionGroup as group:
+        raise AssertionError(f"no connection: {group.exceptions[0]!r}") from group
+
+
+def check_mcp_token(live: Deployment) -> str:
+    """Without the token there is no answer."""
+    question = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    response = httpx2.post(f"{live.url}/mcp", json=question)
+    assert response.status_code == 401, f"status {response.status_code}"
+    return "refused with 401"
+
+
+def check_mcp_spend(live: Deployment) -> str:
+    """Which team spent the most yesterday?"""
+    day = ask_mcp(live, "spend_by_team", period="yesterday")
+    since, until = (datetime.fromisoformat(day[name]) for name in ("since", "until"))
+    assert (since.hour, until.hour, (until - since).days) == (0, 0, 1), f"{since} to {until}"
+    # A new installation has no yesterday, so the order is checked with today.
+    teams = ask_mcp(live, "spend_by_team", period="today")["teams"]
+    spent = [Decimal(team["cost_inr"]) for team in teams]
+    assert teams and spent == sorted(spent, reverse=True), f"spent {spent}"
+    first = f"{day['teams'][0]['team']}" if day["teams"] else "nobody"
+    return f"{first} yesterday, {teams[0]['team']} today"
+
+
+def check_mcp_usage(live: Deployment) -> str:
+    """How many requests failed in the last hour?"""
+    usage = ask_mcp(live, "usage_summary", period="1h")
+    assert usage["requests"] >= usage["answered"] + usage["refused"] > 0, f"{usage}"
+    return f"{usage['failed']} of {usage['requests']}"
+
+
+def check_mcp_health(live: Deployment) -> str:
+    """Is any provider down right now?"""
+    states = {
+        row["provider"]: row["state"] for row in ask_mcp(live, "provider_health")["providers"]
+    }
+    assert set(states) == set(live.models), f"{states}"
+    return ", ".join(f"{provider} {state}" for provider, state in states.items())
+
+
+def check_mcp_prompt(live: Deployment) -> str:
+    """Which refund prompt is live?"""
+    prompts = ask_mcp(live, "live_prompt_version", name="refund")["prompts"]
+    live_ones = {prompt["name"]: prompt["live_version"] for prompt in prompts}
+    assert live_ones.get("refund-agent"), f"{live_ones}"
+    return f"version {live_ones['refund-agent']} of refund-agent"
+
+
+def check_mcp_traces(live: Deployment) -> str:
+    """Show the slowest requests today."""
+    traces = ask_mcp(live, "find_traces", period="today", sort="slowest", limit=5)["traces"]
+    times = [trace["total_ms"] for trace in traces]
+    assert times and times == sorted(times, reverse=True), f"times {times}"
+    found, _ = live.trace(traces[0]["trace_id"])
+    assert round(found["total_ms"]) == times[0], "the trace has another time"
+    return f"{times[0]} ms by {traces[0]['model']}"
+
+
 def main() -> int:
     """Run every check, print a line for each, and return the exit code."""
     live = Deployment(sys.argv[1])
@@ -559,6 +638,12 @@ def main() -> int:
         ("agent traces", lambda: check_agent_traces(live)),
         *((f"agent, {case}", lambda c=case: check_agent(live, c)) for case in AGENT_CASES),
         ("agent, provider down", lambda: check_agent(live, "refund", failing=True)),
+        ("MCP without token", lambda: check_mcp_token(live)),
+        ("MCP, spend by team", lambda: check_mcp_spend(live)),
+        ("MCP, failed requests", lambda: check_mcp_usage(live)),
+        ("MCP, provider health", lambda: check_mcp_health(live)),
+        ("MCP, live prompt", lambda: check_mcp_prompt(live)),
+        ("MCP, slowest requests", lambda: check_mcp_traces(live)),
     ]
     for provider, model in live.models.items():
         checks += [
@@ -589,7 +674,7 @@ def main() -> int:
         started = time.perf_counter()
         try:
             result, detail = "ok  ", check()
-        except (AssertionError, openai.APIError, httpx2.HTTPError) as error:
+        except (AssertionError, openai.APIError, httpx2.HTTPError, MCPError) as error:
             result, detail = "FAIL", str(error) or type(error).__name__
             failed += 1
         print(f"{result}  {name:32}{time.perf_counter() - started:6.2f} s  {detail}")

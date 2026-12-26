@@ -139,6 +139,11 @@ class Settings(BaseSettings):
     agent_refund_limit_inr: int = 1000
     agent_refund_hours: int = 24
 
+    # The MCP server. Clients send this token, and it logs in to the control plane as the viewer.
+    mcp_token: SecretStr = SecretStr("")
+    control_url: str = "http://localhost:8001"
+    control_timeout_seconds: float = 10
+
     playground_key_seconds: int = 3600
     playground_rpm: int = 60
 

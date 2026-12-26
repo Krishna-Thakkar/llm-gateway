@@ -41,7 +41,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    depends_on: [gateway, control, agent]
+    depends_on: [gateway, control, agent, mcp]
 
   gateway:
     <<: *python-service
@@ -109,6 +109,17 @@ services:
       AGENT_API_KEY: ${AGENT_API_KEY:?set it in .env}
     depends_on:
       gateway: { condition: service_healthy }
+
+  mcp:
+    <<: *python-service
+    command: uvicorn tomato.mcp_server.app:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      CONTROL_URL: http://control:8000
+      MCP_TOKEN: ${MCP_TOKEN:?set it in .env}
+      VIEWER_EMAIL: ${VIEWER_EMAIL:-}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:-}
+    depends_on:
+      control: { condition: service_healthy }
 
   migrate:
     image: tomato

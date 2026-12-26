@@ -98,7 +98,7 @@ src/tomato/
   control/       app, login, teams, keys, routes, prompts, evals, traces, publisher
   workers/       traces, jobs
   agent/         loop, tools, orders
-  mcp_server/    server, tools
+  mcp_server/    app, tools
   mockllm/       app
 migrations/      Alembic versions
 web/             React app
@@ -477,7 +477,12 @@ Read-only tools over streamable HTTP at `/mcp`, with a bearer token.
 | `live_prompt_version` | "Which refund prompt is live?" |
 | `find_traces` | "Show the slowest requests today" |
 
-"Yesterday" means the calendar day in Asia/Kolkata. The server calls the control plane's read API and has no database access.
+"Yesterday" means the calendar day in Asia/Kolkata. The server calls the control plane's read API as the viewer and has no database access. Answers leave out the text of messages.
+
+**Checks**
+- Without the token every request is refused, also the list of tools.
+- The five example questions are answered on a deployment, through the official MCP client.
+- A session that ended or an emptied Redis leads to a new login and not to an error.
 
 ### 4.12 Admin UI
 

@@ -292,7 +292,13 @@ sequenceDiagram
 - **The rules leave little to interpret.** The policy tool says what to do in each case in one or two sentences. With looser wording, the cheap models offered ₹1000 for a ₹2400 order that never arrived.
 - **UUIDs are not personal data.** The redaction leaves them alone, because the conversation ID joins the traces and tools need whole IDs. Some random UUIDs hold digits that look like a phone or Aadhaar number.
 
-**The MCP server** is read-only and calls the control plane's API. It has no database access.
+**The MCP server** answers questions about spend, usage, provider health, live prompts and single requests.
+
+- **It cannot change anything.** It has no database access. It calls the control plane's API and logs in as the viewer, so the control plane would refuse a change even if a tool had a mistake.
+- **One token opens it.** The token comes from the environment and is compared in constant time. The MCP specification uses OAuth, which needs an identity provider. That pays off when every user should see only a part of the data, and here there is one operator who may see all of it.
+- **Every request stands alone.** There are no MCP sessions, so a restart loses nothing and a second instance would need no sticky routing.
+- **Answers are made for a model.** Amounts are rupees in text, because a model misreads micro-rupees. Times are on Indian clocks, because "yesterday" is a day in India. An unknown prompt name gives an error with the names that exist, so the model can ask again.
+- **Text that callers wrote is left out**, and so are the names of the people who edited a prompt.
 
 ## 13. Data model
 

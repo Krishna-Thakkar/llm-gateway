@@ -17,6 +17,7 @@ flowchart LR
     postgres <--> jobs[Job worker] -->|evals| gateway
     caddy --> agent[Refund agent] -->|/v1| gateway
     agent <--> postgres
+    caddy -->|/mcp| mcp[MCP server] -->|/api| control
 ```
 
 ![The overview page with latency, requests, spend by team and the state of every model](docs/images/overview.png)
@@ -185,6 +186,26 @@ The rules are in the code of the tools and not in the prompt. An order is refund
 
 The page has an example for each of these cases, and can pretend that a provider is down in the middle of a conversation. With mock providers the agent only looks up the order, because mock models cannot decide anything.
 
+## MCP server
+
+An assistant that speaks MCP, such as Claude Code, can ask the platform about itself. The tools only read.
+
+```bash
+claude mcp add --transport http tomato http://localhost:8080/mcp --header "Authorization: Bearer dev"
+```
+
+`dev` is the token of `make dev`. On a server it is `MCP_TOKEN` from the `.env` file.
+
+| Tool | Example question |
+|---|---|
+| `spend_by_team` | Which team spent the most yesterday? |
+| `usage_summary` | How many requests failed in the last hour? |
+| `provider_health` | Is any provider down right now? |
+| `live_prompt_version` | Which refund prompt is live? |
+| `find_traces` | Show the slowest requests today |
+
+Today and yesterday are calendar days in India, and amounts are in rupees. The answers hold no text that callers have written.
+
 ## Run it on a server
 
 You need an Ubuntu server that you can reach with SSH as root or as a user with sudo, and a domain name that points to it.
@@ -218,7 +239,7 @@ make verify URL=https://your-domain
 | Prompt registry with versions, promotion and rollback | Done | [gateway/prompts.py](src/tomato/gateway/prompts.py), [control/prompts.py](src/tomato/control/prompts.py) | [test_prompts.py](tests/integration/test_prompts.py) |
 | Evals that compare prompt versions on several models | Done. One run at a time | [workers/jobs.py](src/tomato/workers/jobs.py), [control/evals.py](src/tomato/control/evals.py) | [test_evals.py](tests/integration/test_evals.py), [test_scorers.py](tests/unit/test_scorers.py) |
 | Refund agent with tools, as a client of the gateway | Done | [agent/](src/tomato/agent) | [test_agent.py](tests/integration/test_agent.py), [test_agent_tools.py](tests/integration/test_agent_tools.py) |
-| MCP server | Not started | | |
+| MCP server with five read-only tools | Done | [mcp_server/](src/tomato/mcp_server) | [test_mcp.py](tests/integration/test_mcp.py) |
 
 ## Development
 

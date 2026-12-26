@@ -21,6 +21,9 @@
 			flush_interval -1
 		}
 	}
+	handle /mcp {
+		reverse_proxy mcp:8000
+	}
 	# Everything else is the admin UI.
 	handle {
 		root * /srv
