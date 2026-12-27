@@ -1,6 +1,7 @@
 """The gateway service."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -26,6 +27,8 @@ from tomato.shared.errors import RETRY_SOON, ApiError, on_api_error
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import get_settings
 
+log = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -50,6 +53,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.traces = TraceQueue(redis, settings)
         app.state.executor = Executor(adapters, breakers, latencies, background, settings)
         app.state.topics = TopicGuard(app.state.executor, latencies, settings)
+        try:
+            # Requests can arrive right after the start, and without the models they would fail.
+            await app.state.config.refresh()
+        except RedisError as error:
+            log.error("Starting without the config, because Redis does not answer: %s", error)
         refreshing = [
             asyncio.create_task(app.state.config.run()),
             asyncio.create_task(breakers.run()),

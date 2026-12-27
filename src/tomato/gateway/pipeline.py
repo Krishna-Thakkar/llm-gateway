@@ -112,6 +112,9 @@ class ChatCompletions:
         validator = create_validator(chat)
         expected = expected_usage(chat)
         models = candidates(chat, expected, record.route, catalog, state.latencies, record.day)
+        if not catalog.models:
+            message = "The gateway has not read its models yet"
+            raise ApiError(503, message, "no_models", None, RETRY_SOON)
         if not models:
             message = "No model supports this combination of tools, output format, stop and length"
             raise ApiError(400, message, "unsupported_combination")

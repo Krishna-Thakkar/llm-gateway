@@ -13,8 +13,10 @@ from helpers import ORDER_TOOL, user
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from tomato.gateway.app import app, lifespan
+from tomato.shared.config import CATALOG_KEY, api_key_key
 from tomato.shared.ids import hash_key
-from tomato.shared.settings import Settings
+from tomato.shared.settings import Settings, get_settings
 
 Chat = Callable[..., httpx2.Response]
 
@@ -189,3 +191,38 @@ def test_an_unknown_key_without_redis_is_not_called_invalid(
     response = httpx2.get(f"{url}/v1/models", headers={"authorization": "Bearer tmt_x"})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "key_check_unavailable"
+
+
+async def test_the_models_are_known_before_the_first_request(
+    control_url: str, mock_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gateway that takes requests without them would refuse valid ones."""
+    monkeypatch.setenv("MOCK_PROVIDERS_URL", mock_url)
+    get_settings.cache_clear()
+    try:
+        async with lifespan(app):
+            assert app.state.config.catalog.models
+    finally:
+        get_settings.cache_clear()
+
+
+def test_a_gateway_without_models_asks_the_caller_to_try_again(
+    mock_url: str, new_key: Callable[..., str], stores: redis.Redis, start_service: StartService
+) -> None:
+    """The request may be fine, so a 400 would be wrong. It works once the config is there."""
+    key = new_key()
+    name = api_key_key(hash_key(key))
+    # A database of its own, with the key and without the catalog.
+    redis_url = Settings().redis_url.removesuffix("/0") + "/5"
+    other = redis.Redis.from_url(redis_url)
+    other.set(name, stores.get(name))
+    env = {"MOCK_PROVIDERS_URL": mock_url, "REDIS_URL": redis_url, "CONFIG_REFRESH_SECONDS": "0.1"}
+    url = f"{start_service('gateway', env, healthy=False)}/v1/chat/completions"
+    headers = {"authorization": f"Bearer {key}"}
+    body = {"model": "auto", "messages": [user("hello")]}
+    refused = httpx2.post(url, json=body, headers=headers)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (503, "no_models")
+    assert refused.headers["retry-after"] == "1"
+    other.set(CATALOG_KEY, stores.get(CATALOG_KEY))
+    time.sleep(0.3)
+    assert httpx2.post(url, json=body, headers=headers).status_code == 200
