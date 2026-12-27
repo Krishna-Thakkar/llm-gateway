@@ -300,6 +300,18 @@ make verify URL=https://your-domain
 | Load test with a report | Measured on a laptop. The steady state meets the target of 50 ms. The first burst of 100 streams misses it, and that of 50 is close to it: met in the last run, missed in the one before | [loadtest/](loadtest) | [LOAD_TEST.md](docs/LOAD_TEST.md) |
 | MCP server with five read-only tools | Done | [mcp_server/](src/tomato/mcp_server) | [test_mcp.py](tests/integration/test_mcp.py) |
 
+## AI usage log
+
+Claude Code wrote all the code in this project. Here is what it did and what I did.
+
+Before any code, I discussed the full system with it: what each part will do, what happens when something fails, and how much it will cost to run. I asked many questions, like why we need both Postgres and Redis, and whether we need a separate vector database. Coding started only after I approved the final design. After that it built the project part by part, along with the tests and docs, and I told it when to go ahead.
+
+I used my own paid accounts for the AI providers. I first planned to host this on AWS, but that did not work out, so I moved to Google Cloud and created the server there myself. Groq is supported in the code, but I have kept it off on the live link for now.
+
+For checking, there are 719 tests in the repo, and 65 more checks that run on the live link with real AI models. I also used the website myself like a normal user, and that is how I found one bug. I blocked the topic "politics" for a team, but the Playground was still answering a question about elections. The tests had not caught this. It is fixed now, and there is a test for it.
+
+Claude Code also used Firecrawl to check the latest model names and prices, and Playwright to open the pages in a real browser.
+
 ## Development
 
 ```bash
