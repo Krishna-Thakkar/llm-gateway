@@ -105,7 +105,7 @@ migrations/      Alembic versions
 web/             React app
 loadtest/        runner with the scenarios, client, report, results
 scripts/         seed, verify_live, calibrate_cache
-deploy/          Caddyfile, compose files, deploy script
+deploy/          Caddy config, compose files, deploy script
 tests/           unit, integration, contract, e2e
 docs/            SPEC.md, load test report
 ```
@@ -643,6 +643,7 @@ These are the predictions from before the load test. What it found is in `ARCHIT
 - One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer, and the embedding table has to stay in memory. The job worker needs as much once a route has shadow traffic.
 - Caddy gets certificates automatically and does not buffer streams.
 - `deploy/deploy.sh` pulls, builds, runs migrations and restarts. Containers have health checks, restart on failure and rotate their logs.
+- An update of the gateway loses no request. Open streams get 25 seconds to finish, and Caddy holds new requests for up to 30 seconds. A gateway reads its config before it takes requests, and without any models it answers `503` with code `no_models`.
 - `scripts/seed.py` creates demo teams, prompts, datasets and orders, then sends real requests through the gateway. Dashboard data is never inserted by hand.
 - An outside uptime check calls `/healthz` every 5 minutes.
 

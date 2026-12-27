@@ -525,6 +525,7 @@ Redis writes an append-only file every second, so a restart loses at most about 
 | Postgres is down | Nothing. Settings cannot be edited, and traces wait in the stream | The worker catches up |
 | Redis is down | Known keys keep working without limits, budgets or cache. An unknown key gets `503`, because the gateway cannot tell whether it is valid | Config is rewritten within 30 seconds |
 | A gateway worker dies | Its open streams break. New requests go to other workers | Restart. Its reservations expire |
+| The gateway is updated | Open streams finish. New requests wait until the last stream has ended, 25 seconds at most, and for the start of the new gateway | Two gateways behind Caddy, updated one after the other, would remove the wait |
 | The control plane is down | Nothing for API callers. The admin UI does not load data | Restart |
 | The trace worker is down | Late traces | It continues with what is left in the stream |
 | The refund agent is down | Only its page stops working | Refunds that were paid are in the database |

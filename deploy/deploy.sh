@@ -13,6 +13,8 @@ if ! compose up --build --detach --wait --remove-orphans; then
   compose logs --tail 12
   exit 1
 fi
+# Applies a changed Caddyfile without closing connections. The rest of this script is on stdin.
+compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile </dev/null
 sudo docker image prune --force >/dev/null
 git log -1 --format='Deployed %h: %s'
 REMOTE

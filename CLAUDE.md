@@ -11,7 +11,7 @@ Keep this list current as targets are added to the `Makefile`.
 
 - `make dev`: start everything locally with mock providers
 - `make test`: unit and integration tests
-- `make e2e`: browser tests of the admin UI, after `make dev`
+- `make e2e`: browser tests of the admin UI and an update under load, after `make dev`
 - `make lint`: ruff and TypeScript checks
 - `make types`: generate the TypeScript types of the admin API
 - `make model`: download the embedding model of the semantic cache

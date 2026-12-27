@@ -4,6 +4,14 @@
 		reverse_proxy gateway:8000 {
 			# Send every part of a stream at once.
 			flush_interval -1
+			# During an update the old gateway finishes its streams, for up to 25 seconds, before the
+			# new one starts. New requests wait for it. Some of them reach the old one and lose their
+			# connection when it stops, so those are sent again. Nothing is sent again once a part of
+			# the answer has arrived.
+			lb_try_duration 30s
+			lb_retry_match method GET POST
+			# A body can only be sent again if it was kept.
+			request_buffers 4MB
 		}
 	}
 	handle /healthz {

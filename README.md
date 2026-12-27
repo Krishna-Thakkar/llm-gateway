@@ -284,6 +284,7 @@ make verify URL=https://your-domain
 | Prompt registry with versions, promotion and rollback | Done | [gateway/prompts.py](src/tomato/gateway/prompts.py), [control/prompts.py](src/tomato/control/prompts.py) | [test_prompts.py](tests/integration/test_prompts.py) |
 | Evals that compare prompt versions on several models | Done. One run at a time | [workers/jobs.py](src/tomato/workers/jobs.py), [control/evals.py](src/tomato/control/evals.py) | [test_evals.py](tests/integration/test_evals.py), [test_scorers.py](tests/unit/test_scorers.py) |
 | Refund agent with tools, as a client of the gateway | Done | [agent/](src/tomato/agent) | [test_agent.py](tests/integration/test_agent.py), [test_agent_tools.py](tests/integration/test_agent_tools.py) |
+| Updates of the gateway without a failed request | Done. New requests wait until open streams have ended, 25 seconds at most | [Caddyfile](deploy/caddy/Caddyfile), [deploy.sh](deploy/deploy.sh) | [test_update.py](tests/e2e/test_update.py) |
 | Load test with a report | Measured on a laptop. The first burst of 50 streams misses the target of 50 ms at p95, the steady state meets it | [loadtest/](loadtest) | [LOAD_TEST.md](docs/LOAD_TEST.md) |
 | MCP server with five read-only tools | Done | [mcp_server/](src/tomato/mcp_server) | [test_mcp.py](tests/integration/test_mcp.py) |
 
@@ -291,7 +292,7 @@ make verify URL=https://your-domain
 
 ```bash
 make test    # starts a throwaway Redis and Postgres, then runs all tests
-make e2e     # clicks through the admin UI in a real browser, after make dev
+make e2e     # the admin UI in a real browser, and an update under load, after make dev
 make lint    # needs Node and pnpm for the TypeScript check
 make types   # run it after a change of the admin API
 make model   # downloads the embedding model of the cache, about 530 MB

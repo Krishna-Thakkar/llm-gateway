@@ -17,7 +17,7 @@ test-stores: ## Throwaway Redis and Postgres for the tests
 test: model test-stores ## Unit, integration and contract tests
 	uv run --locked pytest -q
 
-e2e: ## The admin UI in a real browser, after `make dev`
+e2e: ## The admin UI in a real browser and an update under load, after `make dev`
 	uv run --locked playwright install chromium
 	uv run --locked pytest -q tests/e2e
 

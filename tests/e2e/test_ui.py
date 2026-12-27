@@ -27,9 +27,9 @@ PAGES = {
 Login = Callable[[str], Page]
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
-    """One browser for all tests. Each of them gets a window without cookies."""
+    """One browser for the tests in this file. Each of them gets a window without cookies."""
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         yield browser

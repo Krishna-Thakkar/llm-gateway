@@ -41,7 +41,8 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The directory, because a container that mounts a single file does not see git replace it.
+      - ./caddy:/etc/caddy:ro
       - caddy-data:/data
     depends_on: [gateway, control, agent, mcp]
 
