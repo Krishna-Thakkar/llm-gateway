@@ -22,7 +22,7 @@ flowchart LR
 
 ![The overview page with latency, requests, spend by team and the state of every model](docs/images/overview.png)
 
-The numbers in the pictures of the overview and the trace come from `make seed` and `make verify` with mock providers. The seed script repeats its questions, so its cache hit rate says nothing about real traffic.
+The pictures of the overview, the trace and the A/B test were made with `make seed`, `make verify` and mock providers. For the overview the seed script ran again and again for an hour. It repeats its questions, so most answers came from the cache, and the hit rate and the times say nothing about real traffic.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) explains how it is built and why.
 - [docs/SPEC.md](docs/SPEC.md) lists every feature and the checks that prove it.
@@ -195,6 +195,8 @@ curl localhost:8080/v1/feedback \
   -H "Authorization: Bearer $KEY" \
   -d '{"trace_id": "<x-tomato-trace-id of the answer>", "score": 1, "comment": "solved it"}'
 ```
+
+![Two variants of a route with their share, errors, latency, cost and feedback, and the settings below](docs/images/ab-test.png)
 
 **Shadow traffic** copies a share of the requests to a second model after the caller has the answer. The caller does not see it, wait for it or pay for it. The Shadow page shows both models next to each other, and the answers that differ most.
 
