@@ -112,6 +112,18 @@ def test_the_report_compares_both_answers(
     assert (trace["team_name"], trace["status"], trace["cache"]) == ("Shadow", 200, "skip")
 
 
+def test_a_removed_route_has_no_report(
+    app: Client, team: dict[str, Any], admin: httpx2.Client, worker: None
+) -> None:
+    """Nobody can act on it any more."""
+    app.chat(model="support")
+    wait_for(admin, team, 1)
+    routes = admin.get("/api/routes").json()
+    [route] = [r for r in routes if (r["team_id"], r["name"]) == (team["id"], "support")]
+    assert admin.delete(f"/api/routes/{route['id']}").is_success
+    assert team["name"] not in [r["team"] for r in admin.get("/api/shadow-reports").json()]
+
+
 def test_a_failing_candidate_changes_nothing_for_the_caller(
     app: Client,
     team: dict[str, Any],

@@ -42,7 +42,7 @@ export function RouteForm(props: Props) {
   return (
     <Form
       {...props}
-      models={models.data.map((model) => model.name)}
+      catalog={models.data}
       prompts={prompts.data}
       teams={teams.data}
     />
@@ -50,8 +50,9 @@ export function RouteForm(props: Props) {
 }
 
 /** Viewers see the same form, but cannot use it. */
-function Form(props: Props & { models: string[]; prompts: Prompt[]; teams: Team[] }) {
-  const { route, readOnly, models } = props;
+function Form(props: Props & { catalog: Model[]; prompts: Prompt[]; teams: Team[] }) {
+  const { route, readOnly, catalog } = props;
+  const models = catalog.map((model) => model.name);
   const client = useQueryClient();
   const [input, setInput] = useState<RouteInput>(route ?? EMPTY);
   const [teamId, setTeamId] = useState(props.teams[0]?.id ?? "");
@@ -75,6 +76,8 @@ function Form(props: Props & { models: string[]; prompts: Prompt[]; teams: Team[
     },
   });
   const errorOf = (field: string) => errorAbout(save.error, field);
+  const chosen = catalog.filter((model) => input.candidates.includes(model.name));
+  const oneProvider = new Set(chosen.map((model) => model.provider)).size === 1;
   return (
     <form
       className="space-y-6"
@@ -134,7 +137,11 @@ function Form(props: Props & { models: string[]; prompts: Prompt[]; teams: Team[
             />
           ))}
         </div>
-        <p className="mt-1 text-sm text-muted">With none selected, every model may be used.</p>
+        <p className="mt-1 text-sm text-muted">
+          {oneProvider
+            ? "Only one provider is selected. When it is down, requests to this route fail."
+            : "With none selected, every model may be used."}
+        </p>
         <Problem text={errorOf("candidates")} />
       </fieldset>
       <fieldset disabled={readOnly} className="border-t border-line pt-4">

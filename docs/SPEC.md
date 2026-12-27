@@ -459,7 +459,7 @@ A support agent that settles refund requests against a mock orders database. It 
 - After the caller has its response, the gateway queues the redacted request and the redacted answer. The job worker sends the request to the candidate through the gateway, without cache and fallback, and stores how alike the two answers are.
 - Only fresh answers of a model that the route chose are copied. Cache hits, errors, requests for a named model and requests above 16,000 input tokens are not.
 - The caller's latency, errors and budget are never affected. A team called Shadow pays, with a budget of its own. Tool calls are compared but never run.
-- The report compares latency, cost, error rate and answer similarity, and lists the pairs that differ most.
+- The report compares latency, cost, error rate and answer similarity, and lists the pairs that differ most. A removed route has no report.
 - Copies wait in a Redis stream with a maximum length. If the worker is too slow, the oldest are lost.
 
 **Checks**

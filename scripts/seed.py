@@ -182,7 +182,8 @@ def main() -> None:
     ]
     admin.add_route(teams[0], TRIAL, ab={"variants": variants})
     shadow = {"model": second, "percent": 50}
-    admin.add_route(teams[1], TRIAL, candidates=[first], shadow=shadow)
+    # The first one answers. The other takes over when the provider is down.
+    admin.add_route(teams[1], TRIAL, candidates=[first, second], shadow=shadow)
     keys = {team: admin.new_key(team) for team in teams}
     # The first teams are busier than the last ones.
     weights = range(len(teams), 0, -1)

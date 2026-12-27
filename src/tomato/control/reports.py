@@ -164,7 +164,7 @@ async def report_test(session: AsyncSession, route: RouteRow, team: str) -> AbRe
 
 @router.get("/shadow-reports")
 async def list_shadow_reports(request: Request, range: Range = "24h") -> list[ShadowReport]:
-    """Every candidate that got copies in a period, the busiest first."""
+    """Every candidate that got copies from a route in a period, the busiest first."""
     span = resolve(range, datetime.now(UTC))
     # A pair counts from the moment both of its traces are saved.
     pairs = (
@@ -176,6 +176,11 @@ async def list_shadow_reports(request: Request, range: Range = "24h") -> list[Sh
     )
     totals = (
         pairs.join(TeamRow, TeamRow.id == ShadowResultRow.team_id)
+        # Nobody can act on the report of a route that was removed.
+        .join(
+            RouteRow,
+            (RouteRow.team_id == TeamRow.id) & (RouteRow.name == ShadowResultRow.route),
+        )
         .add_columns(
             TeamRow.id.label("team_id"),
             TeamRow.name.label("team"),
