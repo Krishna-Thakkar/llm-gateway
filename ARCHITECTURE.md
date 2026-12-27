@@ -558,14 +558,14 @@ Redis writes an append-only file every second, so a restart loses at most about 
 
 | Order | Limit | What was seen |
 |---|---|---|
-| 1 | The cap on requests in flight, 300 for each worker | At 600 streams the gateway refused 1130 of 5975 requests with a quick `503`. The others stayed fast, with 9 ms added to the first token at p95 |
-| 2 | The processor time of the gateway workers | Without the cap nothing fails, but everybody waits: 20 ms are added at 600 streams, 246 ms at 800 and 1.1 s at 1200. Every word of every stream passes through Python |
-| 3 | Redis and Postgres | Not reached. At 1000 streams, which were 449 requests a second, Redis used a quarter of one core and Postgres less than a tenth |
+| 1 | The cap on requests in flight, 300 for each worker | At 600 streams the gateway refused 818 of 5801 requests with a quick `503`. The others stayed fast, with 16 ms added to the first token at p95 |
+| 2 | The processor time of the gateway workers | Without the cap nothing fails, but everybody waits: at p95, 29 ms are added at 600 streams, 148 ms at 800 and 1 s at 1200. Every word of every stream passes through Python |
+| 3 | Redis and Postgres | Not reached. At 1000 streams, which were 451 requests a second, Redis used a quarter of one core and Postgres less than a tenth |
 
 - **The cap is where it should be.** It ends the climb shortly before the workers have no time left.
 - **One prediction was wrong.** The gateway's own number was expected to look fine while callers already wait. It grows too, because an answer from Redis has to wait for its turn on the busy event loop.
 - **One limit was not predicted: memory.** Each worker needs about 790 MB for the tokenizer, and the shared embedding table has to stay in memory. On a machine that is short of memory the table is read from the disk again and again, and the event loop waits for it. The load test therefore checks the free memory first.
-- **The first burst is slower than the steady state.** When 50 streams start in the same moment, 71 ms are added at p95. The gateway's own part of it is 20 ms. The rest is new connections, and requests that wait for each other.
+- **The first burst is slower than the steady state.** When 100 streams start in the same moment, 74 ms are added at p99. The gateway's own part of it is 30 ms. The rest is new connections, and requests that wait for each other. This number changes from run to run, because it is one moment and not an average.
 - **Rate limits of the providers** cannot be measured with mock providers. With real ones they come before everything else in this list.
 
 **What to do about it**, in this order:
