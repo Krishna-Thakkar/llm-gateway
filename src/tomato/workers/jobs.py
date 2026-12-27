@@ -26,7 +26,7 @@ from tomato.shared.evals import EVAL_TEAM_ID
 from tomato.shared.ids import hash_key
 from tomato.shared.redis import create_redis
 from tomato.shared.settings import Settings, get_settings
-from tomato.shared.tables import DatasetItemRow, EvalResultRow, EvalRunRow, TeamRow, TraceRow
+from tomato.shared.tables import DatasetItemRow, EvalResultRow, EvalRunRow, TraceRow
 from tomato.shared.trace import MAX_TEXT_LENGTH
 from tomato.workers.scorers import JUDGE_FORMAT, judge_messages, matches
 from tomato.workers.shadow import ShadowWorker
@@ -88,7 +88,6 @@ class EvalWorker:
     async def _work(self, run: EvalRunRow) -> None:
         """Get every answer that is still missing, then close the run."""
         async with self._sessions() as session:
-            team = await session.get(TeamRow, EVAL_TEAM_ID)
             key_columns = EvalResultRow.item, EvalResultRow.version, EvalResultRow.model
             query = select(*key_columns).where(EvalResultRow.run_id == run.id)
             done = {tuple(row) for row in await session.execute(query)}
@@ -96,7 +95,7 @@ class EvalWorker:
         settings = self._settings
         # The gateway knows this key only from Redis, and nobody else ever sees it.
         key = await self._publisher.publish_temporary_key(
-            team, "evals", settings.eval_rpm, settings.eval_key_seconds
+            EVAL_TEAM_ID, "evals", settings.eval_rpm, settings.eval_key_seconds
         )
         places = asyncio.Semaphore(settings.eval_parallel)
 

@@ -238,6 +238,27 @@ def test_the_playground_key_works_and_expires(
     assert "Playground" in [team["name"] for team in viewer.get("/api/teams").json()]
 
 
+def test_a_change_of_a_team_reaches_an_open_playground(
+    admin: httpx2.Client, gateway_url: str, stores: redis.Redis
+) -> None:
+    """Its key is not in the database, but it obeys the settings of the team like any other key."""
+    key = admin.post("/api/playground/key").json()["api_key"]
+    name = f"cfg:key:{hash_key(key)}"
+    assert chat(gateway_url, key).status_code == 200
+    [team] = [team for team in admin.get("/api/teams").json() if team["name"] == "Playground"]
+    path, before = f"/api/teams/{team['id']}", {field: team[field] for field in TEAM}
+    try:
+        stores.expire(name, 100)
+        assert admin.put(path, json=before | {"monthly_budget_inr": "0"}).status_code == 200
+        assert chat_until(gateway_url, key, lambda r: r.status_code == 429)
+        assert 0 < stores.ttl(name) <= 100
+        stores.delete(name)
+    finally:
+        assert admin.put(path, json=before).status_code == 200
+    assert not stores.exists(name)
+    assert chat_until(gateway_url, key, lambda r: r.status_code == 401)
+
+
 # Traces and metrics
 
 

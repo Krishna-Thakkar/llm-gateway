@@ -22,7 +22,7 @@ from tomato.shared.config import api_key_key
 from tomato.shared.ids import hash_key
 from tomato.shared.settings import Settings
 from tomato.shared.shadow import SHADOW_TEAM_ID, STREAM, ShadowJob
-from tomato.shared.tables import ShadowResultRow, TeamRow
+from tomato.shared.tables import ShadowResultRow
 
 log = logging.getLogger(__name__)
 
@@ -99,12 +99,10 @@ class ShadowWorker:
         if self._embedder is None:
             folder = self._settings.embedding_model_dir
             self._embedder = await asyncio.to_thread(Embedder, folder)
-        async with self._sessions() as session:
-            team = await session.get(TeamRow, SHADOW_TEAM_ID)
         settings = self._settings
         # The gateway knows this key only from Redis, and nobody else ever sees it.
         key = await self._publisher.publish_temporary_key(
-            team, "shadow", settings.shadow_rpm, settings.shadow_key_seconds
+            SHADOW_TEAM_ID, "shadow", settings.shadow_rpm, settings.shadow_key_seconds
         )
         try:
             async with asyncio.TaskGroup() as tasks:

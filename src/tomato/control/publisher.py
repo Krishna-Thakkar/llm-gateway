@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tomato.shared.config import (
     CATALOG_KEY,
     CHANGED_CHANNEL,
+    TEMPORARY_KEYS,
     Catalog,
     KeyConfig,
     Model,
@@ -72,13 +74,27 @@ class Publisher:
         return prompt
 
     async def publish_temporary_key(
-        self, team: TeamRow, key_id: str, rpm: int, seconds: int
+        self, team_id: uuid.UUID, key_id: str, rpm: int, seconds: int
     ) -> str:
-        """A key that only Redis knows. It stops working by itself, and leaves nothing behind."""
-        key = new_api_key()
-        config = KeyConfig(id=key_id, rpm=rpm, team=to_team_config(team))
-        await self._redis.set(api_key_key(hash_key(key)), config.model_dump_json(), ex=seconds)
+        """A key that only Redis knows. It follows changes of its team, and stops by itself."""
+        key, now = new_api_key(), time.time()
+        name = api_key_key(hash_key(key))
+        async with self._locked() as session:
+            team = to_team_config(await session.get_one(TeamRow, team_id))
+            config = KeyConfig(id=key_id, rpm=rpm, team=team)
+            async with self._redis.pipeline(transaction=True) as pipeline:
+                pipeline.set(name, config.model_dump_json(), ex=seconds)
+                pipeline.zremrangebyscore(TEMPORARY_KEYS, "-inf", now)
+                pipeline.zadd(TEMPORARY_KEYS, {name: now + seconds})
+                await pipeline.execute()
         return key
+
+    async def _temporary_keys(self) -> list[tuple[bytes, KeyConfig]]:
+        """The temporary keys that still work, each with its name in Redis."""
+        names = await self._redis.zrangebyscore(TEMPORARY_KEYS, time.time(), "inf")
+        raws = await self._redis.mget(names) if names else []
+        found = zip(names, raws, strict=True)
+        return [(name, KeyConfig.model_validate_json(raw)) for name, raw in found if raw]
 
     async def publish_all(self) -> None:
         """Write the catalog, every team and every prompt."""
@@ -108,9 +124,15 @@ class Publisher:
         All of it is one transaction. A gateway that finds no catalog therefore knows that Redis was
         emptied, and not that every key was revoked.
         """
+        temporary = await self._temporary_keys()
         async with self._redis.pipeline(transaction=True) as pipeline:
             for team in teams:
                 config = to_team_config(team)
+                for name, key in temporary:
+                    if key.team.id == config.id:
+                        changed = key.model_copy(update={"team": config}).model_dump_json()
+                        # Keeps the end of its life, and does not bring back a deleted key.
+                        pipeline.set(name, changed, xx=True, keepttl=True)
                 for key in team.keys:
                     name = api_key_key(key.key_hash)
                     if key.revoked_at:

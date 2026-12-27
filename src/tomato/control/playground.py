@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from tomato.control.login import current_user
-from tomato.control.teams import find_team
 
 router = APIRouter(prefix="/api/playground", tags=["playground"])
 
@@ -29,10 +28,8 @@ class PlaygroundKey(BaseModel):
 async def create_playground_key(request: Request) -> PlaygroundKey:
     """A key for the playground's own team. All of them share one rate limit."""
     settings = request.app.state.settings
-    async with request.app.state.sessions() as session:
-        team = await find_team(session, TEAM_ID)
     seconds = settings.playground_key_seconds
     key = await request.app.state.publisher.publish_temporary_key(
-        team, "playground", settings.playground_rpm, seconds
+        TEAM_ID, "playground", settings.playground_rpm, seconds
     )
     return PlaygroundKey(api_key=key, expires_in_seconds=seconds)

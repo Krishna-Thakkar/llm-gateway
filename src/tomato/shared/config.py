@@ -11,6 +11,8 @@ Policy = Literal["cheapest", "fastest", "best_quality"]
 
 CATALOG_KEY = "cfg:catalog"
 CHANGED_CHANNEL = "cfg:changed"
+# A sorted set with the Redis keys of all temporary API keys, by the time at which they expire.
+TEMPORARY_KEYS = "cfg:temporary"
 # A hash with the state of every circuit breaker. The gateways write it.
 BREAKERS_KEY = "breakers"
 

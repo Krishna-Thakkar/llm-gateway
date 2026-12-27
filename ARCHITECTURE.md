@@ -231,7 +231,7 @@ FastAPI over Postgres. It serves the admin UI, and it is the only service that c
 
 **Login.** A session is a random token in a cookie that scripts cannot read. Redis holds only its hash, so a copy of Redis does not open the admin UI. The role is read from Postgres on every request, so a change applies at once. Passwords are hashed with scrypt in a thread, because one hash takes longer than the event loop should wait.
 
-**The UI is a static app.** Caddy serves the files, and the browser calls the same API that scripts can use. Its TypeScript types are generated from the API description, so a renamed field fails the build and not a page. The playground sends real requests to `/v1` with a key that works for an hour, so it shows what any other caller would get.
+**The UI is a static app.** Caddy serves the files, and the browser calls the same API that scripts can use. Its TypeScript types are generated from the API description, so a renamed field fails the build and not a page. The playground sends real requests to `/v1` with a key that works for an hour, so it shows what any other caller would get. That key exists only in Redis, and a change of its team is written to it like to every other key.
 
 ## 10. Prompts and evals
 
