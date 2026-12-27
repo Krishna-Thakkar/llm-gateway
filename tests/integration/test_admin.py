@@ -382,4 +382,6 @@ def test_an_open_breaker_is_shown(viewer: httpx2.Client, stores: redis.Redis) ->
 
 def test_users_without_a_password_do_not_exist() -> None:
     """An installation that sets no password must not have an open door."""
-    assert configured_users(Settings(admin_email="a@example.com", viewer_password="secret")) == []
+    admin = {"admin_email": "a@example.com", "admin_password": ""}
+    viewer = {"viewer_email": "", "viewer_password": "secret"}
+    assert configured_users(Settings(**admin, **viewer)) == []
