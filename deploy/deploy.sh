@@ -7,7 +7,12 @@ ssh "$host" bash -s <<'REMOTE'
 set -euo pipefail
 cd /opt/tomato
 git pull --ff-only
-sudo docker compose --env-file .env -f deploy/compose.yml up --build --detach --wait --remove-orphans
+compose() { sudo docker compose --env-file .env -f deploy/compose.yml "$@"; }
+if ! compose up --build --detach --wait --remove-orphans; then
+  echo "A service did not start. The last lines of every log:"
+  compose logs --tail 12
+  exit 1
+fi
 sudo docker image prune --force >/dev/null
 git log -1 --format='Deployed %h: %s'
 REMOTE
