@@ -275,7 +275,7 @@ make verify URL=https://your-domain
 | Rate limits per key, budgets per team | Done | [limits/](src/tomato/gateway/limits) | [test_limits.py](tests/integration/test_limits.py) |
 | Usage accounting that matches the providers' token counts | Done | [usage.py](src/tomato/gateway/usage.py) | [test_budgets.py](tests/integration/test_budgets.py) |
 | A trace of every request | Done. It keeps the last message and the answer after redaction, not the whole conversation | [record.py](src/tomato/gateway/record.py), [workers/traces.py](src/tomato/workers/traces.py) | [test_traces.py](tests/integration/test_traces.py) |
-| Admin UI with logins and the nine pages listed above | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [verify_live.py](scripts/verify_live.py) |
+| Admin UI with logins and the nine pages listed above | Done | [web/](web/src), [control/](src/tomato/control) | [test_admin.py](tests/integration/test_admin.py), [test_ui.py](tests/e2e/test_ui.py) |
 | Redaction of phone numbers, email, Aadhaar and PAN, also with digits in Devanagari | Done | [pii.py](src/tomato/gateway/guardrails/pii.py) | [test_pii.py](tests/unit/test_pii.py), [test_guardrails.py](tests/integration/test_guardrails.py) |
 | Redaction of spelled-out numbers, names and addresses in Hindi, Hinglish and English | Partial. Names and addresses are found only after phrases such as "mera naam" and "my address is". Pairs such as "ninety eight" are not read as digits | [words.py](src/tomato/gateway/guardrails/words.py) | [test_pii_words.py](tests/unit/test_pii_words.py) |
 | Blocked topics per team | Done | [topics.py](src/tomato/gateway/guardrails/topics.py) | [test_guardrails.py](tests/integration/test_guardrails.py) |
@@ -291,6 +291,7 @@ make verify URL=https://your-domain
 
 ```bash
 make test    # starts a throwaway Redis and Postgres, then runs all tests
+make e2e     # clicks through the admin UI in a real browser, after make dev
 make lint    # needs Node and pnpm for the TypeScript check
 make types   # run it after a change of the admin API
 make model   # downloads the embedding model of the cache, about 530 MB

@@ -30,7 +30,8 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+# tests/e2e needs a running platform, so `make e2e` names it.
+testpaths = ["tests/unit", "tests/integration", "tests/contract"]
 
 [tool.ruff]
 line-length = 100
@@ -41,6 +42,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "ANN", "D1"]
 
 [dependency-groups]
 dev = [
+    "playwright>=1.66.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",

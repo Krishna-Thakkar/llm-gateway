@@ -34,3 +34,6 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make dev
       - run: make verify URL=http://localhost:8080
+      # The libraries that a browser needs and a server does not have.
+      - run: uv run --locked playwright install-deps chromium
+      - run: make e2e

@@ -1,4 +1,4 @@
-.PHONY: dev stop model test-stores test lint types seed load verify
+.PHONY: dev stop model test-stores test e2e lint types seed load verify
 DEV = POSTGRES_PASSWORD=dev AGENT_API_KEY=tmt_dev MCP_TOKEN=dev ENABLE_TEST_HOOKS=true \
 	docker compose -f deploy/compose.yml -f deploy/compose.dev.yml
 
@@ -16,6 +16,10 @@ test-stores: ## Throwaway Redis and Postgres for the tests
 
 test: model test-stores ## Unit, integration and contract tests
 	uv run --locked pytest -q
+
+e2e: ## The admin UI in a real browser, after `make dev`
+	uv run --locked playwright install chromium
+	uv run --locked pytest -q tests/e2e
 
 lint: ## Python and TypeScript checks
 	uv run --locked ruff check
