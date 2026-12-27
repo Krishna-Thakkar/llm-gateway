@@ -27,6 +27,16 @@ The pictures of the overview, the trace and the A/B test were made with `make se
 - [ARCHITECTURE.md](ARCHITECTURE.md) explains how it is built and why.
 - [docs/SPEC.md](docs/SPEC.md) lists every feature and the checks that prove it.
 
+## Live demo
+
+https://8.231.73.207.sslip.io
+
+| Email | Password | Can |
+|---|---|---|
+| `viewer@example.com` | `cab06ab85cf7` | Read everything, use the playground and write to the refund agent |
+
+It runs with OpenAI, Anthropic and Gemini. Groq is switched off there. Test hooks are on, so the commands in the quick start also work with this address instead of `http://localhost:8080`.
+
 ## Quick start
 
 You need Docker and [uv](https://docs.astral.sh/uv/). No provider keys are needed, because this uses mock providers.
