@@ -306,6 +306,8 @@ Claude Code wrote all the code in this project. Here is what it did and what I d
 
 Before any code, I discussed the full system with it: what each part will do, what happens when something fails, and how much it will cost to run. I asked many questions, like why we need both Postgres and Redis, and whether we need a separate vector database. Coding started only after I approved the final design. After that it built the project part by part, along with the tests and docs, and I told it when to go ahead.
 
+After it was built, I went through the core files with Claude Code: the request pipeline, fallback, circuit breaker, cache, limits and the refund rules.
+
 I used my own paid accounts for the AI providers. I first planned to host this on AWS, but that did not work out, so I moved to Google Cloud and created the server there myself. Groq is supported in the code, but I have kept it off on the live link for now.
 
 For checking, there are 719 tests in the repo, and 65 more checks that run on the live link with real AI models. I also used the website myself like a normal user, and that is how I found one bug. I blocked the topic "politics" for a team, but the Playground was still answering a question about elections. The tests had not caught this. It is fixed now, and there is a test for it.
