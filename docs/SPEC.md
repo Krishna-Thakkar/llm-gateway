@@ -103,7 +103,7 @@ src/tomato/
   mockllm/       app
 migrations/      Alembic versions
 web/             React app
-loadtest/        runner, scenarios, results
+loadtest/        runner with the scenarios, client, report, results
 scripts/         seed, verify_live, calibrate_cache
 deploy/          Caddyfile, compose files, deploy script
 tests/           unit, integration, contract, e2e
@@ -619,7 +619,7 @@ Tests cover behaviour that could break. There is no coverage target.
 
 ## 9. What breaks first at 10x
 
-These are predictions. The step-up load test confirms or corrects them, and the measured answers go in `ARCHITECTURE.md`.
+These are the predictions from before the load test. What it found is in `ARCHITECTURE.md`, section 17.
 
 | Order | Limit | Sign | Next step |
 |---|---|---|---|
@@ -640,7 +640,7 @@ These are predictions. The step-up load test confirms or corrects them, and the 
 
 ## 10. Deployment
 
-- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer. The job worker needs as much once a route has shadow traffic.
+- One server running Docker Compose: 4 vCPU and 8 GB of memory. 4 GB is tight, because each gateway worker needs about 790 MB for the embedding tokenizer, and the embedding table has to stay in memory. The job worker needs as much once a route has shadow traffic.
 - Caddy gets certificates automatically and does not buffer streams.
 - `deploy/deploy.sh` pulls, builds, runs migrations and restarts. Containers have health checks, restart on failure and rotate their logs.
 - `scripts/seed.py` creates demo teams, prompts, datasets and orders, then sends real requests through the gateway. Dashboard data is never inserted by hand.

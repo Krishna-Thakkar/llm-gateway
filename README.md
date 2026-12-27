@@ -242,6 +242,24 @@ deploy/deploy.sh ubuntu@your-server        # run again to update
 make verify URL=https://your-domain
 ```
 
+## Load test
+
+`make load MACHINE="MacBook Pro"` starts a platform of its own with mock providers, measures it, removes it again and writes this part. The table shows what the gateway adds to the time until the first token, compared with calling the mock provider directly. [docs/LOAD_TEST.md](docs/LOAD_TEST.md) has all results and explains how they were measured.
+
+<!-- load test: begin -->
+**MacBook Pro**: Apple M4 Pro, 12 cores and 8.2 GB for Docker (Docker Desktop), 3.4 GB of it free after the start, 2 gateway workers, 27 December 2026, commit `6682817`. Times are p50 / p95 / p99.
+
+| Load | Added to the first token, ms | In the first burst, ms | Failed |
+| --- | ---: | ---: | ---: |
+| 50 streams | 4.3 / 4.8 / 2.4 | 70 / 71.1 / 71.4 | 0 of 1447 |
+| 100 streams | 3.5 / 4 / 3.6 | 62.2 / 84.3 / 86 | 0 of 2909 |
+| 500 streams | 4.3 / 9.8 / 16.9 | 98 / 179.5 / 176.1 | 0 of 4493 |
+| 50 streams, the first provider is down | 4.2 / 170.3 / 272.2 | – | 0 of 742 |
+| 50 streams, Postgres is down | 3.9 / 6.3 / 7.4 | – | 0 of 749 |
+
+500 streams were 249.7 requests per second.
+<!-- load test: end -->
+
 ## Feature status
 
 | Feature | Status | Code | Check |
@@ -266,6 +284,7 @@ make verify URL=https://your-domain
 | Prompt registry with versions, promotion and rollback | Done | [gateway/prompts.py](src/tomato/gateway/prompts.py), [control/prompts.py](src/tomato/control/prompts.py) | [test_prompts.py](tests/integration/test_prompts.py) |
 | Evals that compare prompt versions on several models | Done. One run at a time | [workers/jobs.py](src/tomato/workers/jobs.py), [control/evals.py](src/tomato/control/evals.py) | [test_evals.py](tests/integration/test_evals.py), [test_scorers.py](tests/unit/test_scorers.py) |
 | Refund agent with tools, as a client of the gateway | Done | [agent/](src/tomato/agent) | [test_agent.py](tests/integration/test_agent.py), [test_agent_tools.py](tests/integration/test_agent_tools.py) |
+| Load test with a report | Measured on a laptop. The first burst of 50 streams misses the target of 50 ms at p95, the steady state meets it | [loadtest/](loadtest) | [LOAD_TEST.md](docs/LOAD_TEST.md) |
 | MCP server with five read-only tools | Done | [mcp_server/](src/tomato/mcp_server) | [test_mcp.py](tests/integration/test_mcp.py) |
 
 ## Development

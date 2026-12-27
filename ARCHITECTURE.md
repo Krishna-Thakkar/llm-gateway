@@ -57,7 +57,7 @@ Three rules shape the rest:
 |---|---|---|
 | Teams, keys, routes, prompts, prices | Postgres, copied to Redis, then to gateway memory | Postgres is the record. The copies keep it off the hot path |
 | Rate limit windows, budget totals, open reservations | Redis | All workers must share one count, and it changes on every request |
-| Semantic cache | Redis vector index | Same round trip as other hot state, with expiry built in |
+| Semantic cache | Redis, one vector set for each team and scope | Off the Postgres path, and a search cannot reach another team |
 | Circuit breakers | Redis, copied to gateway memory every second | Workers agree on what is down, and reading it is free |
 | Traces | Postgres, by way of a Redis stream | Needed for reports, not for serving requests |
 | Copied requests for shadow traffic | A Redis stream, until the job worker is done | The gateway hands them over without waiting |
@@ -160,8 +160,8 @@ flowchart TD
 
 One Lua script makes the admission decision, so 50 parallel requests cannot all read the same balance and pass.
 
-1. Drop expired reservations.
-2. Reject if the key has used its requests for the last 60 seconds.
+1. Reject if the key has used its requests for the last 60 seconds.
+2. Drop expired reservations.
 3. Reject if spent plus reserved has reached the token budget or the ₹ budget.
 4. Reserve the estimate, even if less is left.
 
@@ -191,7 +191,7 @@ A cached answer is served only when all three checks pass:
 
 The third check exists because similarity cannot see it. "Refund within 7 days" and "refund within 30 days" look almost the same to an embedding model. On 76 near misses that were held back while the rules were written, similarity alone served 65 wrong answers and the rules served none. The price is that 30 of 40 real paraphrases hit instead of 39. `scripts/calibrate_cache.py` repeats this measurement.
 
-The embedding model is a static lookup table that runs on the CPU. It loads as a memory-mapped file, so the workers on a server share one copy.
+The embedding model is a static lookup table that runs on the CPU. It loads as a memory-mapped file, so the workers on a server share one copy. The server needs enough memory to keep it there.
 
 Each team and scope has its own Redis vector set, so a search never touches another team's entries. Vector sets do not expire single entries. A sorted set beside each one holds the end times, the search filters on them, and each write removes what has ended. One Lua script changes both keys together.
 
@@ -553,7 +553,21 @@ Redis writes an append-only file every second, so a restart loses at most about 
 
 ## 17. Scaling up
 
-The order in which limits are expected to appear is in section 9 of the spec. Those are predictions until the load tests confirm or correct them.
+**What breaks first.** Section 9 of the spec has the predictions. This is what the load test found on a laptop with two gateway workers. All numbers are in [docs/LOAD_TEST.md](docs/LOAD_TEST.md).
+
+| Order | Limit | What was seen |
+|---|---|---|
+| 1 | The cap on requests in flight, 300 for each worker | At 600 streams the gateway refused 1130 of 5975 requests with a quick `503`. The others stayed fast, with 9 ms added to the first token at p95 |
+| 2 | The processor time of the gateway workers | Without the cap nothing fails, but everybody waits: 20 ms are added at 600 streams, 246 ms at 800 and 1.1 s at 1200. Every word of every stream passes through Python |
+| 3 | Redis and Postgres | Not reached. At 1000 streams, which were 449 requests a second, Redis used a quarter of one core and Postgres less than a tenth |
+
+- **The cap is where it should be.** It ends the climb shortly before the workers have no time left.
+- **One prediction was wrong.** The gateway's own number was expected to look fine while callers already wait. It grows too, because an answer from Redis has to wait for its turn on the busy event loop.
+- **One limit was not predicted: memory.** Each worker needs about 790 MB for the tokenizer, and the shared embedding table has to stay in memory. On a machine that is short of memory the table is read from the disk again and again, and the event loop waits for it. The load test therefore checks the free memory first.
+- **The first burst is slower than the steady state.** When 50 streams start in the same moment, 71 ms are added at p95. The gateway's own part of it is 20 ms. The rest is new connections, and requests that wait for each other.
+- **Rate limits of the providers** cannot be measured with mock providers. With real ones they come before everything else in this list.
+
+**What to do about it**, in this order:
 
 1. **A bigger server and more gateway workers.** No code changes.
 2. **Several gateway servers behind a load balancer**, with Redis and Postgres on their own machines. This removes the single point of failure for the gateway. No code changes, because the gateway holds no state.

@@ -6,7 +6,7 @@ description: Measure the gateway under load and update the report. Use after a c
 # Run the load test
 
 1. Commit first. The report names the commit, and the platform for the test is built from the working tree.
-2. Close what uses the processor, and stop other containers, also those of `make dev`. The client, the gateway and the mock providers share one machine. The test starts a platform of its own and needs about 5 GB of free memory. With too little, the embedding table is read from the disk again and again, and every number above 500 streams is wrong. The script stops if it finds less than 1.5 GB free after the start.
+2. Close what uses the processor, and stop other containers, also those of `make dev`. The client, the gateway and the mock providers share one machine. The test starts a platform of its own and needs about 4 GB of free memory. With too little, the embedding table is read from the disk again and again, and every number above 500 streams is wrong. The script stops if it finds less than 1.5 GB free after the start.
 3. Run it. It takes about 20 minutes:
 
    ```bash

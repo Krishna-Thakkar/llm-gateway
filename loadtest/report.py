@@ -31,7 +31,9 @@ a phone number.
 
 **What is measured.** The client measures the time until the first token twice: through the gateway,
 and directly from the mock provider. The difference is what the gateway adds, including the network
-and the reverse proxy. The gateway also measures its own part, which is the column "Own number".
+and the reverse proxy. It is a difference of two percentiles, so p99 can be smaller than p95 when
+the direct run had a slow request too. The gateway also measures its own part, which is the column
+"Own number".
 
 **First burst and steady state.** All streams begin at the same moment, which is the first burst.
 After that they are spread over 2 seconds, like real traffic.
@@ -180,14 +182,15 @@ def section(results: Result) -> str:
             *beyond,
             "### A provider dies\n",
             f"50 streams. At half time {first}, which answers first until then, begins to refuse "
-            "every request with status 503.\n",
+            "every request with status 503. The slow requests of the second half tried it, waited "
+            "a moment, tried it again and went to another model. When its circuit breaker is open, "
+            "requests go to the other model at once.\n",
             halves_table(results["provider_dies"]),
             "### Postgres stops\n",
-            "50 streams. At half time the database is killed. It is started again after the "
-            "test.\n",
+            "50 streams. At half time the database is killed.\n",
             halves_table(results["postgres_stops"]),
-            f"{traces['saved']} of {traces['sent']} traces were in the database "
-            f"{traces['seconds_until_saved']} seconds after it was back.\n",
+            f"The database was started again, and after {traces['seconds_until_saved']} s "
+            f"{traces['saved']} of {traces['sent']} traces were in it.\n",
         ]
     )
 
